@@ -1,0 +1,310 @@
+/* ============================================
+   Interactions Page
+   ============================================ */
+
+.interactions-page {
+  max-width: 1000px;
+}
+
+.interactions__input {
+  padding: var(--space-xl);
+  margin-bottom: var(--space-xl);
+}
+
+.interactions__input h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--font-md);
+  font-weight: 600;
+  margin-bottom: var(--space-md);
+}
+
+.interactions__med-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: var(--space-md);
+}
+
+.interactions__med-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  background: var(--accent-teal-dim);
+  border: 1px solid rgba(0, 212, 170, 0.2);
+  border-radius: var(--radius-full);
+  font-size: var(--font-sm);
+  color: var(--accent-teal);
+  font-weight: 500;
+}
+
+.interactions__med-remove {
+  display: flex;
+  color: var(--accent-teal);
+  opacity: 0.6;
+  transition: opacity var(--transition-fast);
+}
+
+.interactions__med-remove:hover {
+  opacity: 1;
+}
+
+.interactions__add-row {
+  display: flex;
+  gap: 8px;
+  max-width: 400px;
+}
+
+/* Results */
+.interactions__results {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xl);
+}
+
+/* Summary */
+.interactions__summary-card {
+  display: flex;
+  gap: var(--space-2xl);
+  padding: var(--space-xl);
+  justify-content: center;
+}
+
+.interactions__summary-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.interactions__summary-number {
+  font-size: var(--font-3xl);
+  font-weight: 800;
+}
+
+.interactions__summary-label {
+  font-size: var(--font-sm);
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+/* Filter */
+.interactions__filter {
+  display: flex;
+  gap: 4px;
+  background: var(--bg-glass);
+  border-radius: var(--radius-md);
+  padding: 4px;
+  border: 1px solid var(--border-primary);
+  width: fit-content;
+}
+
+.interactions__filter-btn {
+  padding: 8px 16px;
+  border-radius: var(--radius-sm);
+  font-size: var(--font-sm);
+  font-weight: 500;
+  color: var(--text-secondary);
+  transition: all var(--transition-fast);
+}
+
+.interactions__filter-btn.active {
+  background: var(--accent-teal-dim);
+  color: var(--accent-teal);
+}
+
+.interactions__filter-btn:hover:not(.active) {
+  color: var(--text-primary);
+}
+
+/* Interaction Matrix */
+.interactions__matrix {
+  overflow-x: auto;
+}
+
+.interactions__matrix h3 {
+  color: var(--text-primary);
+}
+
+.interactions__matrix-grid {
+  display: grid;
+  grid-template-columns: 100px repeat(5, 1fr);
+  gap: 2px;
+  margin-bottom: var(--space-md);
+}
+
+.interactions__matrix-corner {
+  background: transparent;
+}
+
+.interactions__matrix-header {
+  padding: 8px 4px;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  background: var(--bg-glass);
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.interactions__matrix-row-label {
+  padding: 8px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.interactions__matrix-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  font-size: var(--font-sm);
+  font-weight: 600;
+  background: var(--bg-glass);
+  transition: all var(--transition-fast);
+}
+
+.interactions__matrix-cell:hover {
+  transform: scale(1.05);
+}
+
+.interactions__matrix-cell.self {
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.interactions__matrix-cell--none {
+  background: var(--accent-green-dim);
+  color: var(--accent-green);
+}
+
+.interactions__matrix-cell--low {
+  background: var(--accent-amber-dim);
+  color: var(--accent-amber);
+}
+
+.interactions__matrix-cell--moderate {
+  background: var(--accent-coral-dim);
+  color: var(--accent-coral);
+}
+
+.interactions__matrix-cell--high {
+  background: rgba(255, 50, 50, 0.2);
+  color: #ff3232;
+}
+
+.interactions__matrix-legend {
+  display: flex;
+  gap: var(--space-lg);
+  font-size: var(--font-xs);
+  color: var(--text-muted);
+}
+
+.interactions__legend-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 4px;
+}
+
+/* Detail cards */
+.interactions__details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.interactions__detail-card {
+  padding: var(--space-xl);
+}
+
+.interactions__detail-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-md);
+  margin-bottom: var(--space-md);
+  flex-wrap: wrap;
+}
+
+.interactions__detail-drugs {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.interactions__drug-name {
+  font-size: var(--font-lg);
+  font-weight: 700;
+}
+
+.interactions__detail-x {
+  color: var(--text-muted);
+  font-size: var(--font-lg);
+}
+
+.interactions__detail-badges {
+  display: flex;
+  gap: 6px;
+}
+
+.interactions__detail-desc {
+  font-size: var(--font-base);
+  color: var(--text-secondary);
+  line-height: 1.7;
+  margin-bottom: var(--space-md);
+}
+
+.interactions__detail-mechanism {
+  font-size: var(--font-sm);
+  color: var(--text-muted);
+  padding: var(--space-sm) var(--space-md);
+  background: var(--bg-glass);
+  border-radius: var(--radius-sm);
+  margin-bottom: var(--space-md);
+}
+
+.interactions__detail-recommendation {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: var(--font-base);
+  color: var(--text-secondary);
+  line-height: 1.6;
+  padding: var(--space-md);
+  background: var(--accent-teal-dim);
+  border-radius: var(--radius-sm);
+  border-left: 3px solid var(--accent-teal);
+}
+
+.interactions__detail-recommendation svg {
+  color: var(--accent-teal);
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+
+/* ---- Responsive ---- */
+@media (max-width: 768px) {
+  .interactions__summary-card {
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-lg);
+  }
+
+  .interactions__matrix-grid {
+    grid-template-columns: 80px repeat(5, 60px);
+  }
+}

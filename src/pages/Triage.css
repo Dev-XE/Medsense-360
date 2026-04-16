@@ -1,0 +1,321 @@
+/* ============================================
+   Triage Page
+   ============================================ */
+
+.triage-page {
+  max-width: 900px;
+}
+
+.triage__input-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+}
+
+/* Symptoms */
+.triage__symptoms-section {
+  padding: var(--space-xl);
+}
+
+.triage__symptoms-section h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--font-md);
+  font-weight: 600;
+  margin-bottom: var(--space-md);
+}
+
+.triage__symptom-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: var(--space-md);
+}
+
+.triage__symptom-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  background: var(--bg-glass);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-full);
+  font-size: var(--font-sm);
+  color: var(--text-secondary);
+  transition: all var(--transition-fast);
+}
+
+.triage__symptom-tag:hover {
+  border-color: var(--accent-teal);
+  color: var(--text-primary);
+}
+
+.triage__symptom-tag.selected {
+  background: var(--accent-teal-dim);
+  border-color: var(--accent-teal);
+  color: var(--accent-teal);
+}
+
+.triage__custom-symptom {
+  display: flex;
+  gap: 8px;
+  margin-top: var(--space-md);
+  max-width: 400px;
+}
+
+/* Patient info */
+.triage__patient-info {
+  padding: var(--space-xl);
+}
+
+.triage__patient-info h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--font-md);
+  font-weight: 600;
+  margin-bottom: var(--space-md);
+}
+
+.triage__patient-fields {
+  display: flex;
+  gap: var(--space-md);
+}
+
+.triage__field {
+  flex: 1;
+}
+
+.triage__field label {
+  display: block;
+  font-size: var(--font-sm);
+  color: var(--text-muted);
+  margin-bottom: 6px;
+  font-weight: 500;
+}
+
+.triage__field select {
+  cursor: pointer;
+}
+
+/* Additional */
+.triage__additional {
+  padding: var(--space-xl);
+}
+
+.triage__additional h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--font-md);
+  font-weight: 600;
+  margin-bottom: var(--space-md);
+}
+
+/* Selected summary */
+.triage__selected-summary {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-md);
+  padding: var(--space-md) 0;
+}
+
+.triage__selected-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--font-sm);
+  color: var(--text-muted);
+  white-space: nowrap;
+  margin-top: 4px;
+}
+
+.triage__selected-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* ---- Results ---- */
+.triage__results {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+}
+
+/* Risk banner */
+.triage__risk-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-lg);
+  padding: var(--space-xl);
+  border-radius: var(--radius-lg);
+}
+
+.triage__risk-banner--low {
+  background: var(--accent-green-dim);
+  border: 1px solid rgba(34, 197, 94, 0.2);
+}
+
+.triage__risk-banner--moderate {
+  background: var(--accent-amber-dim);
+  border: 1px solid rgba(245, 158, 11, 0.2);
+}
+
+.triage__risk-banner--high {
+  background: var(--accent-coral-dim);
+  border: 1px solid rgba(255, 107, 107, 0.2);
+}
+
+.triage__risk-icon {
+  width: 48px;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.triage__risk-banner--low .triage__risk-icon { color: var(--accent-green); }
+.triage__risk-banner--moderate .triage__risk-icon { color: var(--accent-amber); }
+.triage__risk-banner--high .triage__risk-icon { color: var(--accent-coral); }
+
+.triage__risk-banner h3 {
+  font-size: var(--font-lg);
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+
+.triage__risk-banner--low h3 { color: var(--accent-green); }
+.triage__risk-banner--moderate h3 { color: var(--accent-amber); }
+.triage__risk-banner--high h3 { color: var(--accent-coral); }
+
+.triage__risk-banner p {
+  font-size: var(--font-sm);
+  color: var(--text-secondary);
+}
+
+/* Red flags */
+.triage__red-flags {
+  display: flex;
+  gap: var(--space-md);
+  align-items: flex-start;
+  padding: var(--space-lg);
+  background: var(--accent-coral-dim);
+  border-color: rgba(255, 107, 107, 0.2);
+}
+
+.triage__red-flags svg {
+  color: var(--accent-coral);
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.triage__red-flags p {
+  font-size: var(--font-base);
+  color: var(--accent-coral);
+  font-weight: 500;
+}
+
+/* Differential cards */
+.triage__differentials {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.triage__diff-card {
+  padding: var(--space-xl);
+}
+
+.triage__diff-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-lg);
+  margin-bottom: var(--space-md);
+}
+
+.triage__diff-header h4 {
+  font-size: var(--font-lg);
+  font-weight: 700;
+  margin-top: 8px;
+}
+
+.triage__probability {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.triage__prob-circle {
+  width: 60px;
+  height: 60px;
+  position: relative;
+}
+
+.triage__prob-svg {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+.triage__prob-value {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--font-sm);
+  font-weight: 700;
+}
+
+.triage__prob-label {
+  font-size: 10px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.triage__diff-reasoning {
+  font-size: var(--font-base);
+  color: var(--text-secondary);
+  line-height: 1.7;
+}
+
+/* Follow-up */
+.triage__followup {
+  padding: var(--space-xl);
+}
+
+.triage__followup h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--font-md);
+  font-weight: 600;
+  margin-bottom: var(--space-sm);
+}
+
+.triage__followup-desc {
+  font-size: var(--font-sm);
+  color: var(--text-muted);
+  margin-bottom: var(--space-md);
+}
+
+.triage__followup-list {
+  list-style: decimal;
+  padding-left: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.triage__followup-list li {
+  font-size: var(--font-base);
+  color: var(--text-secondary);
+  line-height: 1.6;
+}
