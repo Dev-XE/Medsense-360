@@ -1,92 +1,90 @@
-// Puter is loaded via script tag in index.html (window.puter)
-
-// Text model for structured extraction
-const AI_MODEL = 'gpt-4o'
-// Vision model — gpt-4o has the most reliable image support via Puter
-const VISION_MODEL = 'gpt-4o'
+// Configure the global generic and vision models.
+// Gemini 2.5 Flash is highly competent for both Medical Parsing and Multimodal OCR.
+const AI_MODEL = 'google/gemini-2.5-flash';
+const VISION_MODEL = 'google/gemini-2.5-flash';
 
 /**
  * AI Service for MedSense 360
- * Handles all AI-powered features using GLM 5.1 via Puter.js
+ * Handles all AI-powered features using Gemini 2.5 Flash via Puter.js
  */
 
-// 1. AI-Driven Differential Triage
+// Helper to safely extract JSON from Puter responses
+function parsePuterJSON(response) {
+  const raw = typeof response === 'string' ? response : (response?.message?.content?.[0]?.text || response?.message?.content || response?.text || String(response));
+  const jsonMatch = raw.match(/\{[\s\S]*\}|\[[\s\S]*\]/);
+  if (jsonMatch) {
+    try {
+      return JSON.parse(jsonMatch[0]);
+    } catch (e) {
+      throw new Error(`JSON parse failed. Raw match: ${jsonMatch[0].slice(0, 100)}`);
+    }
+  }
+  throw new Error(`Invalid response format from Puter. Did not find JSON in: ${raw.slice(0, 100)}`);
+}
+
+
+// 1. AI-Driven Differential Triage with ICD-10 Coding
 export async function performDifferentialTriage(symptoms, patientInfo, additionalDetails) {
-  const prompt = `You are a medical AI assistant performing differential diagnosis triage. IMPORTANT: You are NOT diagnosing - you are providing a differential diagnosis list with probabilities.
+  const prompt = `Act as a Certified Medical Coder and diagnostic assistant.
+You are performing differential diagnosis triage and assigning initial ICD-10-CM codes.
 
 Patient Information:
 ${patientInfo.age ? `Age: ${patientInfo.age}` : ''}
 ${patientInfo.gender ? `Gender: ${patientInfo.gender}` : ''}
 
 Symptoms: ${symptoms.join(', ')}
-
 Additional Details: ${additionalDetails || 'None provided'}
 
-Provide a JSON response with:
-1. risk_level: "low", "moderate", or "high"
-2. differentials: Array of 2-4 possible conditions with:
-   - condition: name
-   - probability: 0-100
-   - reasoning: why this is considered
-   - severity: "low", "moderate", or "high"
-3. follow_up_questions: Array of 5-7 questions to refine diagnosis
-4. red_flags: Array of warning signs requiring immediate care
-5. disclaimer: Legal disclaimer about AI assessment
+Provide a JSON response strictly structured as follows:
+{
+  "risk_level": "low", // "low", "moderate", or "high"
+  "differentials": [
+    {
+      "condition": "Name of condition",
+      "layman_term": "Familiar name or 1-line simple description for normal people",
+      "icd10_code": "Relevant ICD-10-CM Code (e.g. A92.9)",
+      "icd10_evidence": "A short quote from the symptoms that justifies this exact code",
+      "probability": 85, // 0-100 number
+      "reasoning": "Clinical reasoning for this condition",
+      "severity": "high" // "low", "moderate", or "high"
+    }
+  ],
+  "follow_up_questions": ["Question 1", "Question 2", "Question 3", "Question 4", "Question 5"],
+  "red_flags": ["Warning sign 1"],
+  "disclaimer": "This is an AI assessment and does not constitute a formal medical diagnosis."
+}
 
-Format as valid JSON only.`
+Ensure the output is ONLY valid JSON. Include 2-4 differentials.`;
 
   try {
-    const response = await puter.ai.chat(prompt)
-    const raw = typeof response === 'string' ? response : (response?.message?.content?.[0]?.text || response?.message?.content || response?.text || JSON.stringify(response))
-    const jsonMatch = raw.match(/\{[\s\S]*\}/)
-    if (jsonMatch) {
-      return JSON.parse(jsonMatch[0])
-    }
-    throw new Error(`Invalid response format from Puter: ${raw.slice(0, 100)}`)
+    const response = await window.puter.ai.chat(prompt, { model: AI_MODEL });
+    return parsePuterJSON(response);
   } catch (error) {
-    console.error('Triage AI Error:', error)
-    throw error
+    console.error('Triage AI Error:', error);
+    throw error;
   }
 }
 
-// 2. Multimodal Prescription Decoding (OCR + Extraction)
-// Uses a vision-capable model via the Puter messages API
+// 2. Multimodal Prescription Decoding (OCR)
 export async function performOCR(imageBase64) {
   try {
-    const response = await puter.ai.chat(
-      [
-        {
-          role: 'user',
-          content: [
-            {
-              type: 'text',
-              text: 'You are a medical OCR engine. Carefully read this prescription image and transcribe EVERY word, number, and symbol you can see. Preserve the original layout with line breaks. Do NOT interpret, translate, or add anything — output ONLY what is visually present in the image.',
-            },
-            {
-              type: 'image_url',
-              image_url: { url: imageBase64 },
-            },
-          ],
-        },
-      ],
+    const response = await window.puter.ai.chat(
+      "You are a medical OCR engine. Carefully read this prescription image and transcribe EVERY word, number, and symbol you can see. Preserve the original layout with line breaks. Do NOT interpret, translate, or add anything — output ONLY what is visually present in the image.",
+      imageBase64,
       { model: VISION_MODEL }
-    )
-    // Puter returns either a string or a message object
-    const text =
-      typeof response === 'string'
-        ? response
-        : response?.message?.content?.[0]?.text ||
-          response?.content?.[0]?.text ||
-          String(response)
-    return text
+    );
+    const text = typeof response === 'string' ? response : (response?.message?.content || String(response));
+    return text;
   } catch (error) {
-    console.error('OCR Error:', error)
-    throw error
+    console.error('OCR Error:', error);
+    throw error;
   }
 }
 
+// Extract specific structured data AND assign ICD-10 to the diagnosis
 export async function extractPrescriptionData(ocrText) {
-  const prompt = `You are a strict medical prescription parser. Extract ONLY what is explicitly written in the text below.
+  const prompt = `Act as a strict medical prescription parser and Certified Medical Coder.
+Extract ONLY what is explicitly written in the text below, but map the diagnosis to an ICD-10 code.
 
 CRITICAL RULES:
 - Extract ONLY what is present. NEVER invent or guess.
@@ -95,115 +93,82 @@ CRITICAL RULES:
 
 --- FIELD DETECTION GUIDE ---
 
-DIAGNOSIS field — look for these labels only:
-  Labels: "Dx:", "Diagnosis:", "Diag:", "D/D:", "Differential:", "Impression:", "Assessment:", "Condition:", "A/s:", "A/S:"
-  Example: "A/s: Viral Fever" → diagnosis: "Viral Fever"
-  NOTE: "C/O:" is NOT the diagnosis. It means Chief Complaint (symptoms).
-
-SYMPTOMS field (chief complaint) — look for:
-  Labels: "C/O:", "C/o:", "Complaint:", "Chief Complaint:", "H/O:", "H/o:", "CC:", "Presenting complaint:"
-  Example: "C/O: Dry cough 10 days, fever" → symptoms: "Dry cough 10 days, fever"
-
-MEDICATIONS — recognize prescription shorthand:
-  "Tab" = Tablet, "Cap" = Capsule, "Syr" = Syrup, "Inj" = Injection, "Ear drops", "Eye drops"
-  "TID" = 3 times daily, "BD" = twice daily, "OD" = once daily, "HS" = at bedtime, "SOS" = as needed
-  "x 5d" or "x 5 days" means duration.
-
----
+DIAGNOSIS field — look for labels like "Dx:", "Diagnosis:", "Impression:"
+SYMPTOMS field — look for labels like "C/O:", "Chief Complaint:", "H/O:"
+MEDICATIONS — watch for shorthand like "Tab", "TID", "BD", "OD", "x 5d".
 
 Prescription text to parse:
 ---
 ${ocrText}
 ---
 
-Return ONLY this valid JSON:
+Return ONLY this valid JSON format:
 {
   "doctor": "name or null",
-  "patient": { "name": "name or null", "age": number_or_null },
+  "patient": { "name": "name or null", "age": null },
   "date": "date string or null",
   "symptoms": "chief complaint text or null",
-  "diagnosis": "diagnosis or null (null if only C/O is present, not a formal Dx)",
+  "diagnosis": "diagnosis text or null",
+  "layman_term": "Familiar name or 1-line simple description of the diagnosis for normal people, or null",
+  "icd10_code": "ICD-10 code for the diagnosis, or null",
+  "icd10_evidence": "The exact word from the text that justifies the code, or null",
   "advice": "doctor advice or null",
   "medications": [
     {
       "name": "generic drug name — skip if unclear",
-      "form": "Tablet/Capsule/Syrup/Injection/Drops or null",
+      "form": "Tablet/Capsule/Syrup/Injection/Drops...",
       "dosage": "e.g. 500mg or null",
       "frequency": "e.g. TID / twice daily or null",
       "duration": "e.g. 7 days or null",
-      "timing": "e.g. After meals / Empty stomach or null",
+      "timing": "e.g. After meals or null",
       "confidence": 0.0
     }
   ]
-}
-
-Return JSON only. No markdown, no explanation.`
+}`;
 
   try {
-    const response = await puter.ai.chat(prompt, { model: AI_MODEL })
-    const raw = typeof response === 'string' ? response : response?.message?.content?.[0]?.text || String(response)
-    const jsonMatch = raw.match(/\{[\s\S]*\}/)
-    if (jsonMatch) {
-      const data = JSON.parse(jsonMatch[0])
-      data.medications = (data.medications || []).map(med => ({
-        ...med,
-        rxnorm_verified: med.confidence >= 0.85,
-      }))
-      return data
-    }
-    throw new Error('Invalid response format')
+    const response = await window.puter.ai.chat(prompt, { model: AI_MODEL });
+    const data = parsePuterJSON(response);
+    data.medications = (data.medications || []).map(med => ({
+      ...med,
+      rxnorm_verified: med.confidence >= 0.85,
+    }));
+    return data;
   } catch (error) {
-    console.error('Extraction Error:', error)
-    throw error
+    console.error('Extraction Error:', error);
+    throw error;
   }
 }
 
-// Combined OCR + Extraction in ONE vision call — the most accurate approach.
-// Instead of: image → AI transcribes text → AI reads text → AI extracts
-// We do:       image → AI reads image AND extracts directly
+// Direct Vision to Struct (Best capability of Gemini Multimodal)
 export async function scanAndExtractPrescription(imageBase64) {
-  const prompt = `You are a highly accurate medical prescription scanner.
+  const prompt = `You are a highly accurate medical prescription scanner and Certified Medical Coder.
 You are looking at a real prescription image.
 
-STEP 1 — Transcribe: Write out every word, number and symbol visible in the image exactly as written.
-STEP 2 — Extract: From your transcription, fill the JSON fields below.
+STEP 1 — Transcribe: Identify all writing.
+STEP 2 — Extract & Code: Fill the JSON fields below. If you find a Diagnosis (e.g. 'Dx: Viral fever'), map it to the exact ICD-10 code.
 
-CRITICAL ACCURACY RULES:
-- Only output what is VISUALLY PRESENT. NEVER fabricate or fill in missing details.
-- If a field is unclear or absent, set it to null.
-- For confidence: use 0.9-1.0 for crystal clear text, 0.6-0.8 for mostly legible, 0.3-0.5 for guessed.
+CRITICAL RULES:
+- Output what is VISUALLY PRESENT. Never assume missing details.
+- Diagnosis refers to the 'Dx'. Do NOT mistakenly code the 'Symptoms' (C/O) as the primary Diagnosis unless it's the only impression.
+- Use confidences appropriately.
 
---- FIELD DETECTION GUIDE ---
-
-DIAGNOSIS field — look for these labels ONLY:
-  Labels: "Dx:", "Diagnosis:", "Diag:", "D/D:", "Differential:", "Impression:", "Assessment:", "Condition:", "A/s:", "A/S:"
-  Example: "A/s: Acute Bronchitis" → diagnosis: "Acute Bronchitis"
-  IMPORTANT: "C/O:" does NOT mean diagnosis. It means Chief Complaint (symptoms list). Map it to symptoms, NOT diagnosis.
-
-SYMPTOMS field (chief complaint) — look for:
-  Labels: "C/O:", "C/o:", "Complaint:", "Chief Complaint:", "H/O:", "H/o:", "CC:", "Presenting complaint:"
-  Example: "C/O: Dry cough 10 days, fever" → symptoms: "Dry cough 10 days, fever"
-
-MEDICATIONS — recognize prescription shorthand:
-  "Tab" = Tablet, "Cap" = Capsule, "Syr" = Syrup, "Inj" = Injection
-  "TID" = 3 times daily, "BD" = twice daily, "OD" = once daily, "HS" = at bedtime, "SOS" = as needed
-  "x 5d" or "x 5 days" means duration.
-
----
-
-Return ONLY this JSON (no markdown, no explanation):
+Return ONLY this valid JSON:
 {
-  "_rawText": "full transcription here",
+  "_rawText": "full unstructured transcription here",
   "doctor": "name or null",
-  "patient": { "name": "name or null", "age": number_or_null },
+  "patient": { "name": "name or null", "age": null },
   "date": "date or null",
   "symptoms": "chief complaint / C/O text or null",
-  "diagnosis": "formal diagnosis (Dx) only, or null if no Dx label found",
+  "diagnosis": "formal diagnosis only or null",
+  "layman_term": "Familiar name or 1-line simple description of the diagnosis for normal people, or null",
+  "icd10_code": "the exact ICD-10-CM code for the diagnosis or null",
+  "icd10_evidence": "the specific word from the prescription that justifies the code, or null",
   "advice": "advice or null",
   "medications": [
     {
-      "name": "drug name — skip entry if illegible",
-      "form": "Tablet/Capsule/Syrup/Drops/Injection or null",
+      "name": "drug name",
+      "form": "Tablet/Capsule/Syrup/Drops/Injection null",
       "dosage": "e.g. 500mg or null",
       "frequency": "e.g. twice daily or null",
       "duration": "e.g. 5 days or null",
@@ -211,41 +176,22 @@ Return ONLY this JSON (no markdown, no explanation):
       "confidence": 0.0
     }
   ]
-}`
+}`;
 
-  const response = await puter.ai.chat(
-    [
-      {
-        role: 'user',
-        content: [
-          { type: 'text', text: prompt },
-          { type: 'image_url', image_url: { url: imageBase64 } },
-        ],
-      },
-    ],
-    { model: VISION_MODEL }
-  )
-
-  const raw =
-    typeof response === 'string'
-      ? response
-      : response?.message?.content?.[0]?.text ||
-        response?.content?.[0]?.text ||
-        String(response)
-
-  const jsonMatch = raw.match(/\{[\s\S]*\}/)
-  if (!jsonMatch) {
-    // Surface the real model output so we can debug
-    throw new Error(`Vision model returned unexpected output. First 300 chars: "${raw.slice(0, 300)}"`)
-  }
-
-  let data
   try {
-    data = JSON.parse(jsonMatch[0])
-  } catch (parseErr) {
-    throw new Error(`JSON parse failed: ${parseErr.message}. Raw: "${jsonMatch[0].slice(0, 200)}"`)
+    const response = await window.puter.ai.chat(prompt, imageBase64, { model: VISION_MODEL });
+    const data = parsePuterJSON(response);
+    if(data.medications) {
+        data.medications = data.medications.map(med => ({
+            ...med,
+            rxnorm_verified: med.confidence >= 0.85,
+        }));
+    }
+    return data;
+  } catch (error) {
+    console.error('Vision Parsing Error:', error);
+    throw error;
   }
-  return data
 }
 
 
@@ -259,123 +205,110 @@ ${symptoms.length > 0 ? `Patient Symptoms: ${symptoms.join(', ')}` : ''}
 Provide a JSON response with an array of interactions:
 [
   {
-    drug_a: "Drug name",
-    drug_b: "Drug name or symptom",
-    severity: "none", "low", "moderate", or "high",
-    type: "drug-drug" or "drug-symptom",
-    description: "Detailed explanation",
-    recommendation: "Clinical recommendation",
-    mechanism: "Pharmacological mechanism"
+    "drug_a": "Drug name",
+    "drug_b": "Drug name or symptom",
+    "severity": "none", // or "low", "moderate", "high"
+    "type": "drug-drug", // or "drug-symptom"
+    "description": "Detailed explanation",
+    "recommendation": "Clinical recommendation",
+    "mechanism": "Pharmacological mechanism"
   }
 ]
 
 Check ALL possible pairs. Include "none" severity for safe combinations.
-Format as valid JSON array only.`
+Format as valid JSON array only.`;
 
   try {
-    const response = await puter.ai.chat(prompt, { model: AI_MODEL })
-    const raw = typeof response === 'string' ? response : response?.message?.content?.[0]?.text || String(response)
-    const jsonMatch = raw.match(/\[[\s\S]*\]/)
-    if (jsonMatch) {
-      return JSON.parse(jsonMatch[0])
-    }
-    throw new Error('Invalid response format')
+    const response = await window.puter.ai.chat(prompt, { model: AI_MODEL });
+    return parsePuterJSON(response);
   } catch (error) {
-    console.error('Interaction Check Error:', error)
-    throw error
+    console.error('Interaction Check Error:', error);
+    throw error;
   }
 }
 
 // 4. Bio-Individual Nutri-Plan
-export async function generateNutritionPlan(medications, patientInfo = {}) {
-  const prompt = `You are a clinical nutrition AI specializing in pharmacology-aware nutrition. Create a personalized nutrition plan for a patient taking these medications:
-
-Medications: ${medications.join(', ')}
+export async function generateNutritionPlan(medications, diagnosis, patientInfo = {}) {
+  const prompt = `You are a clinical nutrition AI specializing in pharmacology-aware nutrition. Create a personalized nutrition plan.
+  
+Patient Context:
+${medications && medications.length > 0 ? `Medications: ${medications.join(', ')}` : 'No active medications provided.'}
+${diagnosis ? `Primary Diagnosis: ${diagnosis}` : ''}
 ${patientInfo.age ? `Age: ${patientInfo.age}` : ''}
-${patientInfo.conditions ? `Conditions: ${patientInfo.conditions.join(', ')}` : ''}
+${patientInfo.chronic_conditions ? `Chronic Conditions: ${patientInfo.chronic_conditions.join(', ')}` : ''}
+
+If medications are provided, focus on food-drug interactions. If only a diagnosis is provided, focus on immune-boosting or disease-specific healing foods.
 
 Provide a JSON response with:
-1. disclaimer: Legal disclaimer
-2. absorption_boosters: Array of { medication, tip, foods[], icon }
-3. foods_to_avoid: Array of { medication, avoid, reason }
-4. meal_plan: Object with breakfast, mid_morning, lunch, evening_snack, dinner
-   Each meal: { time, items[], notes, medication_timing }
-5. nutrient_synergies: Array of { nutrient, benefit, sources }
+{
+  "disclaimer": "Legal disclaimer",
+  "absorption_boosters": [{"target": "Name of drug or specific healing nutrient", "tip": "", "foods": [""], "icon": ""}],
+  "foods_to_avoid": [{"target": "Name of drug or condition to protect", "avoid": "", "reason": ""}],
+  "meal_plan": {
+    "breakfast": {"time": "", "items": [""], "notes": "", "medication_timing": ""},
+    "lunch": {"time": "", "items": [""], "notes": "", "medication_timing": ""},
+    "dinner": {"time": "", "items": [""], "notes": "", "medication_timing": ""}
+  },
+  "nutrient_synergies": [{"nutrient": "", "benefit": "", "sources": ""}]
+}
 
-Focus on:
-- Timing medications with meals for optimal absorption
-- Foods that enhance drug bioavailability
-- Foods to avoid that interfere with medications
-- Nutrient-drug synergies for faster recovery
-
-Format as valid JSON only.`
+Format as valid JSON only.`;
 
   try {
-    const response = await puter.ai.chat(prompt, { model: AI_MODEL })
-    const raw = typeof response === 'string' ? response : response?.message?.content?.[0]?.text || String(response)
-    const jsonMatch = raw.match(/\{[\s\S]*\}/)
-    if (jsonMatch) {
-      return JSON.parse(jsonMatch[0])
-    }
-    throw new Error('Invalid response format')
+    const response = await window.puter.ai.chat(prompt, { model: AI_MODEL });
+    return parsePuterJSON(response);
   } catch (error) {
-    console.error('Nutrition Plan Error:', error)
-    throw error
+    console.error('Nutrition Plan Error:', error);
+    throw error;
   }
 }
 
-// 5. Proactive Health Projection (Adherence Forecasting)
+// 5. Proactive Health Projection
 export async function generateRecoveryTimeline(diagnosis, medications, treatmentDuration) {
   const prompt = `You are a medical outcomes AI. Create a day-by-day recovery timeline for:
-
-Diagnosis: ${diagnosis}
-Medications: ${medications.join(', ')}
+Diagnosis: ${diagnosis || 'Unknown Condition'}
+${medications && medications.length > 0 ? `Medications: ${medications.join(', ')}` : 'No medications currently mapped.'}
 Treatment Duration: ${treatmentDuration || '7-10 days'}
 
 Provide a JSON response with:
-1. disclaimer: Legal disclaimer
-2. condition: Diagnosis name
-3. treatment_duration: Duration string
-4. overall_prognosis: Prognosis statement
-5. timeline: Array of 6-8 milestones with:
-   - day: "Day X"
-   - title: Milestone title
-   - status: "start", "early", "progress", "milestone", "complete", "followup"
-   - description: What's happening physiologically
-   - symptoms_expected: Expected symptoms
-   - medication_note: Medication guidance
-   - energy_level: 0-100
-6. adherence_impact: Object with on_track, missed_doses, stopped_early
-   Each: { title, description, icon }
-
-Focus on:
-- Realistic day-by-day progression
-- Medication mechanism timeline
-- Motivation through visible progress
-- Consequences of non-adherence
-
-Format as valid JSON only.`
-
-  try {
-    const response = await puter.ai.chat(prompt, { model: AI_MODEL })
-    const raw = typeof response === 'string' ? response : response?.message?.content?.[0]?.text || String(response)
-    const jsonMatch = raw.match(/\{[\s\S]*\}/)
-    if (jsonMatch) {
-      return JSON.parse(jsonMatch[0])
+{
+  "disclaimer": "Legal disclaimer",
+  "condition": "Diagnosis name",
+  "treatment_duration": "Duration string",
+  "overall_prognosis": "Prognosis statement",
+  "timeline": [
+    {
+      "day": "Day X",
+      "title": "Milestone title",
+      "status": "start", // "start", "progress", "complete"
+      "description": "What's happening physiologically",
+      "symptoms_expected": "Expected symptoms",
+      "medication_note": "Medication guidance",
+      "energy_level": 50 // 0-100
     }
-    throw new Error('Invalid response format')
-  } catch (error) {
-    console.error('Recovery Timeline Error:', error)
-    throw error
+  ],
+  "adherence_impact": {
+    "on_track": { "title": "", "description": "", "icon": "" },
+    "missed_doses": { "title": "", "description": "", "icon": "" }
   }
 }
 
-// Utility: Convert image file to base64
+Format as valid JSON only.`;
+
+  try {
+    const response = await window.puter.ai.chat(prompt, { model: AI_MODEL });
+    return parsePuterJSON(response);
+  } catch (error) {
+    console.error('Recovery Timeline Error:', error);
+    throw error;
+  }
+}
+
 export function imageToBase64(file) {
   return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(reader.result)
-    reader.onerror = reject
-    reader.readAsDataURL(file)
-  })
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
 }

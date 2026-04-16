@@ -303,7 +303,23 @@ export default function Triage() {
                     <span className={`badge badge--${getRiskColor(d.severity)}`}>
                       {d.severity} severity
                     </span>
-                    <h4>{d.condition}</h4>
+                    <h4>
+                      {d.condition}
+                      {d.layman_term && <span style={{ fontWeight: 'normal', opacity: 0.8, fontSize: '0.85em', marginLeft: 6 }}>({d.layman_term})</span>}
+                    </h4>
+                    {d.icd10_code && (
+                      <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <span className="badge badge--blue" title="Medical Billing Code">ICD-10: {d.icd10_code}</span>
+                          <a href={`https://icd10data.com/search?s=${d.icd10_code}`} target="_blank" rel="noreferrer" style={{ fontSize: '0.75rem', color: 'var(--accent-teal)' }}>Verify ↗</a>
+                        </div>
+                        {d.icd10_evidence && (
+                          <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)', borderLeft: '2px solid var(--accent-blue)', paddingLeft: 8 }}>
+                            <span style={{ color: 'var(--text-secondary)' }}>Audit Evidence:</span> "{d.icd10_evidence}"
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                   <div className="triage__probability">
                     <div className="triage__prob-circle">

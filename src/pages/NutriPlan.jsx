@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useMed } from '../context/MedContext'
+import { supabase } from '../services/supabaseClient'
 import { generateNutritionPlan } from '../services/aiService'
 import {
   Salad,
@@ -19,126 +20,7 @@ import {
 } from 'lucide-react'
 import './NutriPlan.css'
 
-const MOCK_NUTRITION = {
-  disclaimer: 'These dietary suggestions are AI-generated based on general pharmacological principles. Consult your doctor or dietitian for personalized advice.',
-  absorption_boosters: [
-    {
-      medication: 'Amoxicillin',
-      tip: 'Take with a full glass of water. Food does not significantly affect absorption, but taking after meals reduces stomach upset.',
-      foods: ['Water', 'Light meals', 'Yogurt (probiotic)'],
-      icon: '💊',
-    },
-    {
-      medication: 'Omeprazole',
-      tip: 'Take 30 minutes before breakfast on an empty stomach for maximum acid suppression. Avoid large meals immediately after.',
-      foods: ['Empty stomach', 'Light breakfast after 30min'],
-      icon: '🫗',
-    },
-    {
-      medication: 'Cetirizine',
-      tip: 'Can be taken with or without food. Absorption is not significantly affected by meals.',
-      foods: ['Flexible timing', 'Water'],
-      icon: '💧',
-    },
-  ],
-  foods_to_avoid: [
-    {
-      medication: 'Amoxicillin',
-      avoid: 'Grapefruit juice',
-      reason: 'May interfere with drug metabolism via CYP enzymes. Though mild for Amoxicillin, it\'s a good general practice to avoid grapefruit with medications.',
-    },
-    {
-      medication: 'Omeprazole',
-      avoid: 'Alcohol, spicy food, citrus on empty stomach',
-      reason: 'These can increase stomach acid production, counteracting the purpose of Omeprazole therapy.',
-    },
-    {
-      medication: 'Cetirizine',
-      avoid: 'Alcohol',
-      reason: 'Both Cetirizine and alcohol cause drowsiness. Combined use may significantly impair alertness and motor skills.',
-    },
-    {
-      medication: 'General (Antibiotics)',
-      avoid: 'Excessive dairy (within 2hrs of antibiotic dose)',
-      reason: 'Calcium in dairy can bind to certain antibiotics and reduce absorption. Space dairy intake 2 hours from antibiotic doses.',
-    },
-  ],
-  meal_plan: {
-    breakfast: {
-      time: '8:00 AM',
-      items: [
-        'Oatmeal with banana slices and honey',
-        'Boiled eggs (protein for recovery)',
-        'Warm turmeric milk (anti-inflammatory)',
-      ],
-      notes: 'Take Omeprazole 30 min before this meal. Light and easy to digest.',
-      medication_timing: 'Omeprazole (7:30 AM, empty stomach)',
-    },
-    mid_morning: {
-      time: '10:30 AM',
-      items: [
-        'Amoxicillin dose with a glass of water',
-        'Probiotic yogurt (to support gut flora during antibiotics)',
-        'A handful of almonds',
-      ],
-      notes: 'Probiotics help counter antibiotic-related gut disruption.',
-      medication_timing: 'Amoxicillin (after a light snack)',
-    },
-    lunch: {
-      time: '1:00 PM',
-      items: [
-        'Steamed rice with dal (lentil soup)',
-        'Cooked spinach (iron + vitamins)',
-        'Grilled chicken breast or paneer',
-        'Herbal tea or warm water',
-      ],
-      notes: 'Balanced meal with protein, iron, and easy-to-digest carbs. Avoid excessively spicy preparations.',
-      medication_timing: 'Ambrodil syrup (before lunch)',
-    },
-    evening_snack: {
-      time: '5:00 PM',
-      items: [
-        'Fresh fruit: apple or papaya (enzyme-rich)',
-        'Warm ginger-lemon water',
-        'Amoxicillin second dose with water',
-      ],
-      notes: 'Ginger supports digestion and has mild anti-inflammatory properties.',
-      medication_timing: 'Amoxicillin (second dose)',
-    },
-    dinner: {
-      time: '8:00 PM',
-      items: [
-        'Light khichdi (rice + lentils, easy digest)',
-        'Vegetable soup (carrots, beans, potatoes)',
-        'A glass of warm milk before bed (aids sleep)',
-      ],
-      notes: 'Keep dinner light for faster recovery. Avoid heavy, oily food.',
-      medication_timing: 'Cetirizine (at bedtime), Amoxicillin (third dose after dinner)',
-    },
-  },
-  nutrient_synergies: [
-    {
-      nutrient: 'Vitamin C',
-      benefit: 'Boosts immune recovery and enhances iron absorption from food',
-      sources: 'Oranges, lemons, amla (Indian gooseberry), bell peppers',
-    },
-    {
-      nutrient: 'Zinc',
-      benefit: 'Supports immune function and may reduce duration of respiratory infections',
-      sources: 'Pumpkin seeds, chickpeas, lentils, cashews',
-    },
-    {
-      nutrient: 'Probiotics',
-      benefit: 'Crucial during antibiotic therapy to maintain healthy gut microbiome',
-      sources: 'Yogurt, buttermilk, fermented foods (kimchi, sauerkraut)',
-    },
-    {
-      nutrient: 'Omega-3',
-      benefit: 'Anti-inflammatory properties support recovery from respiratory infections',
-      sources: 'Flaxseeds, walnuts, fatty fish (salmon, mackerel)',
-    },
-  ],
-}
+
 
 const mealIcons = {
   breakfast: Sun,
@@ -157,21 +39,95 @@ const mealLabels = {
 }
 
 export default function NutriPlan() {
-  const { medications, patientInfo } = useMed()
+  const { user, medications, prescriptionData, triageData, patientInfo } = useMed()
   const [result, setResult] = useState(null)
   const [loading, setLoading] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
+  
+  const [history, setHistory] = useState([])
+  const [fetchingHistory, setFetchingHistory] = useState(true)
+  const [selectedIds, setSelectedIds] = useState(new Set())
+
+  useEffect(() => {
+    if (user) {
+      fetchHistory()
+    } else {
+      setFetchingHistory(false)
+    }
+  }, [user])
+
+  const fetchHistory = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('prescription_history')
+        .select('*')
+        .order('created_at', { ascending: false })
+      
+      if (!error && data) {
+        setHistory(data)
+        // Automatically select the most recent one if they just brought it into context
+        const activeDiagnosis = prescriptionData?.diagnosis || triageData?.differentials?.[0]?.condition;
+        if (activeDiagnosis && data.length > 0) {
+          // Try to auto-select the one matching active diagnosis
+          const latest = data[0];
+          setSelectedIds(new Set([latest.id]))
+        }
+      }
+    } catch (e) {
+      console.error(e)
+    } finally {
+      setFetchingHistory(false)
+    }
+  }
+
+  const toggleSelection = (id) => {
+    setSelectedIds(prev => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  const hasContext = selectedIds.size > 0;
 
   const generate = async () => {
+    if (!hasContext) return;
+    
     setLoading(true)
+    setErrorMsg('')
     try {
-      const medList = medications.length > 0 ? medications : ['Amoxicillin', 'Omeprazole', 'Cetirizine']
-      const nutritionPlan = await generateNutritionPlan(medList, patientInfo)
+      // Aggregate data from selected history items
+      let combinedMedications = []
+      let combinedDiagnoses = []
+
+      selectedIds.forEach(id => {
+        const item = history.find(h => h.id === id)
+        if (item && item.extracted_json) {
+          const data = item.extracted_json
+          
+          if (data.diagnosis) {
+             const diagStr = data.layman_term ? `${data.diagnosis} (${data.layman_term})` : data.diagnosis;
+             if (!combinedDiagnoses.includes(diagStr)) combinedDiagnoses.push(diagStr)
+          }
+
+          if (data.medications && Array.isArray(data.medications)) {
+             data.medications.forEach(m => {
+               if (m.name && !combinedMedications.includes(m.name)) {
+                 combinedMedications.push(m.name)
+               }
+             })
+          }
+        }
+      })
+
+      const finalDiagnoses = combinedDiagnoses.join(' AND ')
+      const nutritionPlan = await generateNutritionPlan(combinedMedications, finalDiagnoses, patientInfo)
       setResult(nutritionPlan)
+
     } catch (error) {
       console.error('Nutrition plan generation failed:', error)
-      const errDump = error && typeof error === 'object' ? JSON.stringify(error, Object.getOwnPropertyNames(error)) : String(error)
-      setErrorMsg(`[DEBUG API DUMP] ${errDump}`)
+      setErrorMsg('Failed to generate nutrition plan. Please ensure your AI configuration is correct.')
     } finally {
       setLoading(false)
     }
@@ -191,22 +147,69 @@ export default function NutriPlan() {
       {!result ? (
         <div className="nutri__start animate-fade-in-up">
           <div className="nutri__start-card glass-card">
-            <div className="nutri__start-icon">
-              <Salad size={40} />
-            </div>
             <h3>Generate Your Personalized Nutri-Plan</h3>
-            <p>Based on your current medications, we'll create a meal plan that maximizes drug absorption and supports recovery.</p>
-            {medications.length > 0 && (
-              <div className="nutri__start-meds">
-                <span className="nutri__start-meds-label">Medications detected:</span>
-                <div className="nutri__start-meds-tags">
-                  {medications.map((m) => <span key={m} className="badge badge--teal">{m}</span>)}
+            <p>Select past conditions from your medical archive below to build a unified meal plan that maximizes healing and protects your stomach.</p>
+            
+            <div className="nutri__start-meds" style={{ margin: '20px 0', textAlign: 'left' }}>
+              <h4 style={{ marginBottom: 12 }}>Select Conditions to Target:</h4>
+              {fetchingHistory ? (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, opacity: 0.7 }}><Loader2 size={16} className="spin" /> Loading archive...</div>
+              ) : history.length === 0 ? (
+                <div style={{ padding: 16, backgroundColor: 'rgba(255,107,107,0.1)', color: 'var(--accent-coral)', borderRadius: 8, marginTop: 8 }}>
+                  <strong>Action Required:</strong> You have no saved prescriptions. Please go to the <b>Prescription Decoder</b> to scan a prescription first.
                 </div>
-              </div>
-            )}
-            <button className="btn btn--primary btn--lg" onClick={generate} disabled={loading} id="generate-plan-btn">
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12, maxHeight: '300px', overflowY: 'auto', paddingRight: '8px' }}>
+                  {history.map((item) => {
+                    const data = item.extracted_json || {};
+                    const dateStr = new Date(item.created_at).toLocaleDateString();
+                    const isSelected = selectedIds.has(item.id);
+                    const displayName = data.layman_term ? `${data.diagnosis || 'Unknown'} (${data.layman_term})` : (data.diagnosis || 'Unknown Condition');
+                    
+                    return (
+                      <div 
+                        key={item.id} 
+                        onClick={() => toggleSelection(item.id)}
+                        style={{
+                          padding: '12px 16px',
+                          background: isSelected ? 'rgba(0, 240, 255, 0.1)' : 'rgba(0,0,0,0.2)',
+                          border: `1px solid ${isSelected ? 'var(--accent-teal)' : 'rgba(255,255,255,0.1)'}`,
+                          borderRadius: 8,
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 12,
+                          transition: 'all 0.2s ease'
+                        }}
+                      >
+                        <div style={{
+                          width: 20, height: 20, borderRadius: 4, 
+                          border: `2px solid ${isSelected ? 'var(--accent-teal)' : 'rgba(255,255,255,0.5)'}`,
+                          display: 'flex', alignItems: 'center', justifyContent: 'center',
+                          background: isSelected ? 'var(--accent-teal)' : 'transparent'
+                        }}>
+                          {isSelected && <CheckCircle2 size={14} color="#000" />}
+                        </div>
+                        <div style={{ flex: 1 }}>
+                          <strong style={{ display: 'block', fontSize: '0.95rem' }}>{displayName}</strong>
+                          <span style={{ fontSize: '0.8rem', opacity: 0.6 }}>{dateStr} • {data.medications?.length || 0} meds</span>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+            
+            <button 
+              className="btn btn--primary btn--lg" 
+              onClick={generate} 
+              disabled={loading || !hasContext || history.length === 0} 
+              id="generate-plan-btn"
+            >
               {loading ? <><Loader2 size={18} className="prescription__spinner" /> Generating...</> : <><Sparkles size={18} /> Generate Nutri-Plan</>}
             </button>
+
             {errorMsg && (
               <div style={{ marginTop: 16, padding: 12, backgroundColor: 'rgba(255, 107, 107, 0.1)', color: 'var(--accent-coral)', borderRadius: 8, fontSize: '0.85rem' }}>
                 <strong>Error:</strong> {errorMsg}
@@ -231,7 +234,7 @@ export default function NutriPlan() {
                 <div key={i} className="nutri__booster-card glass-card">
                   <div className="nutri__booster-icon">{b.icon}</div>
                   <div>
-                    <h4>{b.medication}</h4>
+                    <h4>{b.target || b.medication || 'Nutrition Focus'}</h4>
                     <p>{b.tip}</p>
                     <div className="nutri__booster-foods">
                       {b.foods.map((f) => <span key={f} className="badge badge--green">{f}</span>)}
@@ -251,7 +254,7 @@ export default function NutriPlan() {
                 <div key={i} className="nutri__avoid-card glass-card">
                   <div className="nutri__avoid-header">
                     <Pill size={16} />
-                    <strong>{item.medication}</strong>
+                    <strong>{item.target || item.medication || 'Condition'}</strong>
                   </div>
                   <div className="nutri__avoid-food">
                     <Ban size={14} />

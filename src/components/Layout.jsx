@@ -11,7 +11,14 @@ import {
   ChevronRight,
   Activity,
   AlertTriangle,
+  User,
+  History,
+  LogIn,
+  LogOut
 } from 'lucide-react'
+import { useMed } from '../context/MedContext'
+import { supabase } from '../services/supabaseClient'
+import { useNavigate } from 'react-router-dom'
 import './Layout.css'
 
 const NAV_ITEMS = [
@@ -26,6 +33,20 @@ const NAV_ITEMS = [
 export default function Layout() {
   const [collapsed, setCollapsed] = useState(false)
   const location = useLocation()
+  const navigate = useNavigate()
+  const { user } = useMed()
+
+  const handleSignOut = async () => {
+    await supabase.auth.signOut()
+    navigate('/')
+  }
+
+  const dynamicNavItems = [
+    ...NAV_ITEMS,
+    user ? { path: '/history', icon: History, label: 'History', desc: 'Past Prescriptions' } : null,
+    user ? { path: '/profile', icon: User, label: 'Profile', desc: 'Medical Bio' } : null,
+    !user ? { path: '/auth', icon: LogIn, label: 'Log In', desc: 'Secure Access' } : null,
+  ].filter(Boolean)
 
   return (
     <div className={`layout ${collapsed ? 'layout--collapsed' : ''}`}>
@@ -49,7 +70,7 @@ export default function Layout() {
         </div>
 
         <nav className="sidebar__nav">
-          {NAV_ITEMS.map(({ path, icon: Icon, label, desc, end }) => (
+          {dynamicNavItems.map(({ path, icon: Icon, label, desc, end }) => (
             <NavLink
               key={path}
               to={path}
@@ -73,9 +94,26 @@ export default function Layout() {
         </nav>
 
         {!collapsed && (
-          <div className="sidebar__disclaimer">
-            <AlertTriangle size={14} />
-            <p>For informational purposes only. Not a substitute for professional medical advice.</p>
+          <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div className="sidebar__disclaimer">
+              <AlertTriangle size={14} />
+              <p>For informational purposes only. Not a substitute for professional medical advice.</p>
+            </div>
+            
+            {user && (
+              <div style={{ padding: '12px 16px', background: 'rgba(0,0,0,0.2)', borderRadius: 8, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.85rem', opacity: 0.8 }}>
+                  <User size={14} />
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{user.email}</span>
+                </div>
+                <button 
+                  onClick={handleSignOut}
+                  style={{ background: 'none', border: 'none', color: 'var(--accent-coral)', display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.85rem', cursor: 'pointer', padding: 0 }}
+                >
+                  <LogOut size={14} /> Sign Out
+                </button>
+              </div>
+            )}
           </div>
         )}
       </aside>

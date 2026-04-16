@@ -1,7 +1,8 @@
-import { useState, useRef } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useState, useRef, useEffect } from 'react'
+import { useNavigate, useLocation } from 'react-router-dom'
 import { useMed } from '../context/MedContext'
 import { scanAndExtractPrescription, extractPrescriptionData, imageToBase64 } from '../services/aiService'
+import { supabase } from '../services/supabaseClient'
 import {
   Upload,
   ScanEye,
@@ -61,7 +62,8 @@ function getConfidenceLevel(score) {
 
 export default function Prescription() {
   const navigate = useNavigate()
-  const { setMedications, setPrescriptionData } = useMed()
+  const location = useLocation()
+  const { user, profile, fetchProfile, setMedications, setPrescriptionData } = useMed()
   const fileInputRef = useRef(null)
 
   const [image, setImage] = useState(null)
@@ -73,6 +75,17 @@ export default function Prescription() {
   const [manualText, setManualText] = useState('')
   const [useManual, setUseManual] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
+
+  useEffect(() => {
+    if (location.state && location.state.viewHistoricalData) {
+      setExtracted(location.state.viewHistoricalData)
+      setOcrText(location.state.ocrText || 'Text not available for this record.')
+      setStep(4)
+      
+      // Clear the history state so refreshing doesn't keep triggering this
+      window.history.replaceState({}, document.title)
+    }
+  }, [location])
 
   const handleFileDrop = (e) => {
     e.preventDefault()
@@ -134,6 +147,27 @@ export default function Prescription() {
       setStep(4)
       setMedications(result.medications.map(m => m.name))
       setPrescriptionData(result)
+
+      // Save to history if logged in
+      if (user) {
+        try {
+          // Ensure a profile row exists to prevent Foreign Key constraint failures
+          if (!profile) {
+            const { error: profErr } = await supabase.from('profiles').upsert({ id: user.id })
+            if (!profErr) fetchProfile(user.id)
+          }
+
+          const { error: dbError } = await supabase.from('prescription_history').insert({
+            user_id: user.id,
+            ocr_text: ocrText || result._rawText || '',
+            extracted_json: result
+          })
+          if (dbError) throw dbError
+        } catch (dbError) {
+          console.error("Failed to save history to Supabase:", dbError)
+          alert("Could not save to history: " + dbError.message)
+        }
+      }
     } catch (error) {
       clearInterval(tick)
       console.error('Processing failed (full error):', error)
@@ -370,8 +404,25 @@ export default function Prescription() {
                   <span className="prescription__info-label">Diagnosis</span>
                   <span className="prescription__info-value" style={{ color: extracted.diagnosis ? 'var(--accent-teal)' : 'inherit', opacity: extracted.diagnosis ? 1 : 0.5 }}>
                     {extracted.diagnosis ?? <em>No formal Dx found on prescription</em>}
+                    {extracted.layman_term && <span style={{ fontWeight: 'normal', opacity: 0.8, fontSize: '0.9em', marginLeft: 6 }}>({extracted.layman_term})</span>}
                   </span>
                 </div>
+                {extracted.icd10_code && (
+                  <div className="prescription__info-row" style={{ gridColumn: '1 / -1', marginTop: -8 }}>
+                    <span className="prescription__info-label">ICD-10 Billing</span>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <span className="badge badge--blue">ICD-10: {extracted.icd10_code}</span>
+                          <a href={`https://icd10data.com/search?s=${extracted.icd10_code}`} target="_blank" rel="noreferrer" style={{ fontSize: '0.75rem', color: 'var(--accent-teal)' }}>Verify ↗</a>
+                      </div>
+                      {extracted.icd10_evidence && (
+                        <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)', borderLeft: '2px solid var(--accent-blue)', paddingLeft: 8 }}>
+                          <span style={{ color: 'var(--text-secondary)' }}>Audit Evidence:</span> "{extracted.icd10_evidence}"
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
                 {extracted.advice && (
                   <div className="prescription__info-row" style={{ gridColumn: '1 / -1' }}>
                     <span className="prescription__info-label">Advice</span>

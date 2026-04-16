@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useMed } from '../context/MedContext'
+import { supabase } from '../services/supabaseClient'
 import { generateRecoveryTimeline } from '../services/aiService'
 import {
   TrendingUp,
@@ -19,94 +20,7 @@ import {
 } from 'lucide-react'
 import './Recovery.css'
 
-const MOCK_RECOVERY = {
-  disclaimer: 'This recovery projection is AI-generated based on typical treatment responses. Individual outcomes vary. Follow your doctor\'s specific instructions.',
-  condition: 'Acute Upper Respiratory Tract Infection',
-  treatment_duration: '7-10 days',
-  overall_prognosis: 'Excellent — Full recovery expected with medication adherence',
-  timeline: [
-    {
-      day: 'Day 1',
-      title: 'Treatment Begins',
-      status: 'start',
-      description: 'Antibiotics and supportive medications initiated. Body begins processing the drugs.',
-      symptoms_expected: 'Fever may persist, fatigue and body aches continue.',
-      medication_note: 'Critical to take full doses on schedule. Amoxicillin starts fighting bacterial component.',
-      energy_level: 25,
-    },
-    {
-      day: 'Day 2',
-      title: 'Initial Response',
-      status: 'early',
-      description: 'Antibiotic levels building in bloodstream. Omeprazole providing gastric protection.',
-      symptoms_expected: 'Slight improvement in sore throat. Fever may begin intermittent pattern.',
-      medication_note: 'Probiotics are important now to support gut health during antibiotic therapy.',
-      energy_level: 30,
-    },
-    {
-      day: 'Day 3',
-      title: 'Inflammation Reduction',
-      status: 'progress',
-      description: 'Noticeable reduction in throat inflammation and nasal congestion. Body\'s immune response now supported by antibiotics.',
-      symptoms_expected: 'Fever reducing, cough may still persist but less frequent. Improved appetite.',
-      medication_note: 'Continue all medications. Do NOT stop antibiotics even if feeling better.',
-      energy_level: 45,
-    },
-    {
-      day: 'Day 5',
-      title: 'Significant Improvement',
-      status: 'progress',
-      description: 'Most acute symptoms significantly improved. Energy levels noticeably higher.',
-      symptoms_expected: 'Fever resolved, mild residual cough, improved energy and appetite.',
-      medication_note: 'Ambrodil course completes. Continue Amoxicillin for 2 more days. Cetirizine course completes.',
-      energy_level: 65,
-    },
-    {
-      day: 'Day 7',
-      title: 'Antibiotic Course Complete',
-      status: 'milestone',
-      description: 'Full antibiotic course completed. Bacterial infection should be fully addressed.',
-      symptoms_expected: 'Minimal to no symptoms. May have mild post-nasal drip for a few more days.',
-      medication_note: 'Last day of Amoxicillin. Complete ALL remaining doses. Omeprazole continues for 3 more days.',
-      energy_level: 80,
-    },
-    {
-      day: 'Day 10',
-      title: 'Full Recovery',
-      status: 'complete',
-      description: 'All medications completed. Body has fully recovered from the infection. Normal energy and function restored.',
-      symptoms_expected: 'No symptoms. Full energy restored. Normal appetite and sleep patterns.',
-      medication_note: 'Omeprazole course ends. No further medication needed unless symptoms recur.',
-      energy_level: 95,
-    },
-    {
-      day: 'Day 14',
-      title: 'Follow-Up',
-      status: 'followup',
-      description: 'Scheduled follow-up window. If any symptoms persist or recur, consult your doctor.',
-      symptoms_expected: 'Should be completely symptom-free. Immune system fully recovered.',
-      medication_note: 'Continue probiotic foods for 1-2 weeks more to restore gut microbiome fully.',
-      energy_level: 100,
-    },
-  ],
-  adherence_impact: {
-    on_track: {
-      title: 'With Full Adherence',
-      description: 'Complete the full course as prescribed. Expected full recovery in 7-10 days with minimal risk of recurrence.',
-      icon: '✅',
-    },
-    missed_doses: {
-      title: 'If Doses Are Missed',
-      description: 'Missing antibiotic doses can lead to incomplete bacterial clearance, increasing the risk of treatment failure, prolonged illness, or antibiotic resistance.',
-      icon: '⚠️',
-    },
-    stopped_early: {
-      title: 'If Stopped Early',
-      description: 'Stopping antibiotics early — even when feeling better — is the leading cause of antibiotic resistance. The infection may return in a more resistant form.',
-      icon: '🚫',
-    },
-  },
-}
+
 
 function getStatusColor(status) {
   switch (status) {
@@ -121,25 +35,98 @@ function getStatusColor(status) {
 }
 
 export default function Recovery() {
-  const { prescriptionData, triageData } = useMed()
+  const { user, prescriptionData, triageData, medications } = useMed()
   const [result, setResult] = useState(null)
   const [loading, setLoading] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
   const [checkedDays, setCheckedDays] = useState(new Set())
+  
+  const [history, setHistory] = useState([])
+  const [fetchingHistory, setFetchingHistory] = useState(true)
+  const [selectedIds, setSelectedIds] = useState(new Set())
+
+  useEffect(() => {
+    if (user) {
+      fetchHistory()
+    } else {
+      setFetchingHistory(false)
+    }
+  }, [user])
+
+  const fetchHistory = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('prescription_history')
+        .select('*')
+        .order('created_at', { ascending: false })
+      
+      if (!error && data) {
+        setHistory(data)
+        const activeDiagnosis = prescriptionData?.diagnosis || triageData?.differentials?.[0]?.condition;
+        if (activeDiagnosis && data.length > 0) {
+          const latest = data[0];
+          setSelectedIds(new Set([latest.id]))
+        }
+      }
+    } catch (e) {
+      console.error(e)
+    } finally {
+      setFetchingHistory(false)
+    }
+  }
+
+  const toggleSelection = (id) => {
+    setSelectedIds(prev => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  const hasContext = selectedIds.size > 0;
 
   const generate = async () => {
+    if (!hasContext) return;
+    
     setLoading(true)
+    setErrorMsg('')
     try {
-      const diagnosis = prescriptionData?.diagnosis || triageData?.differentials?.[0]?.condition || 'Acute Upper Respiratory Tract Infection'
-      const medList = medications.length > 0 ? medications : ['Amoxicillin', 'Omeprazole', 'Cetirizine']
-      const duration = prescriptionData?.medications?.[0]?.duration || '7-10 days'
+      let combinedMedications = []
+      let combinedDiagnoses = []
+      let combinedDurations = []
+
+      selectedIds.forEach(id => {
+        const item = history.find(h => h.id === id)
+        if (item && item.extracted_json) {
+          const data = item.extracted_json
+          
+          if (data.diagnosis) {
+             const diagStr = data.layman_term ? `${data.diagnosis} (${data.layman_term})` : data.diagnosis;
+             if (!combinedDiagnoses.includes(diagStr)) combinedDiagnoses.push(diagStr)
+          }
+
+          if (data.medications && Array.isArray(data.medications)) {
+             data.medications.forEach(m => {
+               if (m.name && !combinedMedications.includes(m.name)) {
+                 combinedMedications.push(m.name)
+               }
+               if (m.duration && !combinedDurations.includes(m.duration)) {
+                 combinedDurations.push(m.duration)
+               }
+             })
+          }
+        }
+      })
+
+      const finalDiagnoses = combinedDiagnoses.join(' AND ') || 'Unknown Condition'
+      const duration = combinedDurations.length > 0 ? combinedDurations.join(', ') : '7-14 days'
       
-      const timeline = await generateRecoveryTimeline(diagnosis, medList, duration)
+      const timeline = await generateRecoveryTimeline(finalDiagnoses, combinedMedications, duration)
       setResult(timeline)
     } catch (error) {
       console.error('Recovery timeline generation failed:', error)
-      const errDump = error && typeof error === 'object' ? JSON.stringify(error, Object.getOwnPropertyNames(error)) : String(error)
-      setErrorMsg(`[DEBUG API DUMP] ${errDump}`)
+      setErrorMsg('Failed to generate recovery projection. Please ensure your AI configuration is correct.')
     } finally {
       setLoading(false)
     }
@@ -174,21 +161,70 @@ export default function Recovery() {
             <div className="recovery__start-icon">
               <TrendingUp size={40} />
             </div>
+            
             <h3>Generate Your Recovery Timeline</h3>
-            <p>Based on your diagnosis and treatment plan, we'll project a personalized day-by-day recovery forecast.</p>
-            {(prescriptionData || triageData) && (
-              <div className="recovery__start-context">
-                {prescriptionData?.diagnosis && (
-                  <span className="badge badge--teal">📋 {prescriptionData.diagnosis}</span>
-                )}
-                {prescriptionData?.medications && (
-                  <span className="badge badge--blue">💊 {prescriptionData.medications.length} medications</span>
-                )}
-              </div>
-            )}
-            <button className="btn btn--primary btn--lg" onClick={generate} disabled={loading} id="generate-timeline-btn">
+            <p>Select past conditions from your medical archive below to build a dynamic day-by-day projection of your combined recovery process.</p>
+            
+            <div className="recovery__start-meds" style={{ margin: '20px 0', textAlign: 'left' }}>
+              <h4 style={{ marginBottom: 12 }}>Select Conditions to Target:</h4>
+              {fetchingHistory ? (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, opacity: 0.7 }}><Loader2 size={16} className="spin" /> Loading archive...</div>
+              ) : history.length === 0 ? (
+                <div style={{ padding: 16, backgroundColor: 'rgba(255,107,107,0.1)', color: 'var(--accent-coral)', borderRadius: 8, marginTop: 8 }}>
+                  <strong>Action Required:</strong> You have no saved prescriptions. Please go to the <b>Prescription Decoder</b> to scan a prescription first.
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12, maxHeight: '300px', overflowY: 'auto', paddingRight: '8px' }}>
+                  {history.map((item) => {
+                    const data = item.extracted_json || {};
+                    const dateStr = new Date(item.created_at).toLocaleDateString();
+                    const isSelected = selectedIds.has(item.id);
+                    const displayName = data.layman_term ? `${data.diagnosis || 'Unknown'} (${data.layman_term})` : (data.diagnosis || 'Unknown Condition');
+                    
+                    return (
+                      <div 
+                        key={item.id} 
+                        onClick={() => toggleSelection(item.id)}
+                        style={{
+                          padding: '12px 16px',
+                          background: isSelected ? 'rgba(0, 240, 255, 0.1)' : 'rgba(0,0,0,0.2)',
+                          border: `1px solid ${isSelected ? 'var(--accent-teal)' : 'rgba(255,255,255,0.1)'}`,
+                          borderRadius: 8,
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 12,
+                          transition: 'all 0.2s ease'
+                        }}
+                      >
+                        <div style={{
+                          width: 20, height: 20, borderRadius: 4, 
+                          border: `2px solid ${isSelected ? 'var(--accent-teal)' : 'rgba(255,255,255,0.5)'}`,
+                          display: 'flex', alignItems: 'center', justifyContent: 'center',
+                          background: isSelected ? 'var(--accent-teal)' : 'transparent'
+                        }}>
+                          {isSelected && <CheckCircle2 size={14} color="#000" />}
+                        </div>
+                        <div style={{ flex: 1 }}>
+                          <strong style={{ display: 'block', fontSize: '0.95rem' }}>{displayName}</strong>
+                          <span style={{ fontSize: '0.8rem', opacity: 0.6 }}>{dateStr} • {data.medications?.length || 0} meds</span>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+            
+            <button 
+              className="btn btn--primary btn--lg" 
+              onClick={generate} 
+              disabled={loading || !hasContext || history.length === 0} 
+              id="generate-timeline-btn"
+            >
               {loading ? <><Loader2 size={18} className="prescription__spinner" /> Projecting...</> : <><Sparkles size={18} /> Project Recovery</>}
             </button>
+
             {errorMsg && (
               <div style={{ marginTop: 16, padding: 12, backgroundColor: 'rgba(255, 107, 107, 0.1)', color: 'var(--accent-coral)', borderRadius: 8, fontSize: '0.85rem' }}>
                 <strong>Error:</strong> {errorMsg}
@@ -312,29 +348,7 @@ export default function Recovery() {
             </div>
           </section>
 
-          {/* Progress tracker */}
-          <section className="recovery__section">
-            <h2><CheckCircle2 size={20} /> Your Progress</h2>
-            <div className="recovery__progress glass-card">
-              <div className="recovery__progress-info">
-                <span className="recovery__progress-count">
-                  {checkedDays.size} / {result.timeline.length} milestones completed
-                </span>
-                <div className="progress-bar">
-                  <div
-                    className="progress-bar__fill"
-                    style={{ width: `${(checkedDays.size / result.timeline.length) * 100}%` }}
-                  />
-                </div>
-              </div>
-              {checkedDays.size === result.timeline.length && (
-                <div className="recovery__complete-msg animate-scale-in">
-                  <Trophy size={24} />
-                  <span>🎉 Full recovery achieved! Great job staying on track!</span>
-                </div>
-              )}
-            </div>
-          </section>
+
 
           {/* Reset */}
           <button className="btn btn--secondary" onClick={() => { setResult(null); setCheckedDays(new Set()) }} id="reset-recovery-btn">

@@ -11,6 +11,7 @@ import {
   Zap,
   ChevronRight,
 } from 'lucide-react'
+import { useMed } from '../context/MedContext'
 import './Landing.css'
 
 const FEATURES = [
@@ -65,6 +66,16 @@ const STATS = [
 
 export default function Landing() {
   const navigate = useNavigate()
+  const { user } = useMed()
+
+  const handleNavigation = (path) => {
+    if (user) {
+      navigate(path)
+    } else {
+      // Directs to AuthPage. The AuthPage will handle Sign Up vs Log In.
+      navigate('/auth')
+    }
+  }
 
   return (
     <div className="landing">
@@ -85,7 +96,7 @@ export default function Landing() {
           <span className="landing__logo-text">MedSense <span className="gradient-text">360</span></span>
         </div>
         <div className="landing__header-right">
-          <button className="btn btn--primary btn--sm" onClick={() => navigate('/prescription')} id="header-get-started-btn">
+          <button className="btn btn--primary btn--sm" onClick={() => handleNavigation('/prescription')} id="header-get-started-btn">
             Get Started <ArrowRight size={16} />
           </button>
         </div>
@@ -109,10 +120,10 @@ export default function Landing() {
           — all in one intelligent platform.
         </p>
         <div className="landing__hero-actions animate-fade-in-up" style={{ animationDelay: '0.2s' }}>
-          <button className="btn btn--primary btn--lg" onClick={() => navigate('/prescription')} id="hero-start-btn">
+          <button className="btn btn--primary btn--lg" onClick={() => handleNavigation('/prescription')} id="hero-start-btn">
             Start Decoding <ArrowRight size={18} />
           </button>
-          <button className="btn btn--secondary btn--lg" onClick={() => navigate('/triage')} id="hero-triage-btn">
+          <button className="btn btn--secondary btn--lg" onClick={() => handleNavigation('/triage')} id="hero-triage-btn">
             <Stethoscope size={18} /> Check Symptoms
           </button>
         </div>
@@ -167,7 +178,7 @@ export default function Landing() {
             <button
               key={path}
               className={`landing__feature-card glass-card landing__feature-card--${color}`}
-              onClick={() => navigate(path)}
+              onClick={() => handleNavigation(path)}
               id={`feature-card-${path.slice(1)}`}
             >
               <div className={`landing__feature-icon landing__feature-icon--${color}`}>
