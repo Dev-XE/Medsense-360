@@ -1,6 +1,7 @@
 import { useState, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMed } from '../context/MedContext'
+import { scanAndExtractPrescription, extractPrescriptionData, imageToBase64 } from '../services/aiService'
 import {
   Upload,
   ScanEye,
@@ -16,11 +17,14 @@ import {
   ShieldCheck,
   Info,
   Clipboard,
+  FlaskConical,
+  Sparkles,
+  BookOpen,
 } from 'lucide-react'
 import './Prescription.css'
 
-/* ---- Mock Data (simulates OCR → LLM extraction → RxNorm validation) ---- */
-const MOCK_OCR_TEXT = `Dr. Sharma M.D.
+/* ---- Demo Data — only shown when user explicitly clicks "Load Demo" ---- */
+const DEMO_OCR_TEXT = `Dr. Sharma M.D.
 Patient: Rohan Mehta   Age: 32   Date: 14/04/2026
 
 Rx:
@@ -33,68 +37,19 @@ Rx:
 Dx: Acute Upper Respiratory Tract Infection
 Advise: Rest, fluids, follow-up in 5 days`
 
-const MOCK_EXTRACTED = {
+const DEMO_EXTRACTED = {
   doctor: 'Dr. Sharma M.D.',
   patient: { name: 'Rohan Mehta', age: 32 },
   date: '14/04/2026',
   diagnosis: 'Acute Upper Respiratory Tract Infection',
   advice: 'Rest, fluids, follow-up in 5 days',
+  _isDemo: true,
   medications: [
-    {
-      name: 'Amoxicillin',
-      form: 'Tablet',
-      dosage: '500mg',
-      frequency: '3 times daily (TID)',
-      duration: '7 days',
-      timing: 'After meals',
-      rxnorm_verified: true,
-      rxcui: '723',
-      confidence: 0.95,
-    },
-    {
-      name: 'Paracetamol',
-      form: 'Tablet',
-      dosage: '650mg',
-      frequency: 'As needed (SOS)',
-      duration: 'When fever > 100°F',
-      timing: 'As needed',
-      rxnorm_verified: true,
-      rxcui: '161',
-      confidence: 0.97,
-    },
-    {
-      name: 'Ambrodil (Ambroxol)',
-      form: 'Syrup',
-      dosage: '15ml',
-      frequency: '2 times daily (BD)',
-      duration: '5 days',
-      timing: 'Before meals',
-      rxnorm_verified: true,
-      rxcui: '58488',
-      confidence: 0.88,
-    },
-    {
-      name: 'Omeprazole',
-      form: 'Capsule',
-      dosage: '20mg',
-      frequency: 'Once daily (OD)',
-      duration: '10 days',
-      timing: 'Empty stomach, before breakfast',
-      rxnorm_verified: true,
-      rxcui: '7646',
-      confidence: 0.96,
-    },
-    {
-      name: 'Cetirizine',
-      form: 'Tablet',
-      dosage: '10mg',
-      frequency: 'Once daily at bedtime (OD HS)',
-      duration: '5 days',
-      timing: 'At bedtime',
-      rxnorm_verified: true,
-      rxcui: '20610',
-      confidence: 0.94,
-    },
+    { name: 'Amoxicillin', form: 'Tablet', dosage: '500mg', frequency: '3 times daily (TID)', duration: '7 days', timing: 'After meals', rxnorm_verified: true, confidence: 0.95 },
+    { name: 'Paracetamol', form: 'Tablet', dosage: '650mg', frequency: 'As needed (SOS)', duration: 'When fever > 100°F', timing: 'As needed', rxnorm_verified: true, confidence: 0.97 },
+    { name: 'Ambroxol (Ambrodil)', form: 'Syrup', dosage: '15ml', frequency: '2 times daily (BD)', duration: '5 days', timing: 'Before meals', rxnorm_verified: true, confidence: 0.88 },
+    { name: 'Omeprazole', form: 'Capsule', dosage: '20mg', frequency: 'Once daily (OD)', duration: '10 days', timing: 'Empty stomach, before breakfast', rxnorm_verified: true, confidence: 0.96 },
+    { name: 'Cetirizine', form: 'Tablet', dosage: '10mg', frequency: 'Once daily at bedtime (OD HS)', duration: '5 days', timing: 'At bedtime', rxnorm_verified: true, confidence: 0.94 },
   ],
 }
 
@@ -111,12 +66,13 @@ export default function Prescription() {
 
   const [image, setImage] = useState(null)
   const [imagePreview, setImagePreview] = useState(null)
-  const [step, setStep] = useState(0) // 0: upload, 1: OCR running, 2: extracting, 3: validating, 4: done
+  const [step, setStep] = useState(0)
   const [ocrText, setOcrText] = useState('')
   const [extracted, setExtracted] = useState(null)
   const [progress, setProgress] = useState(0)
   const [manualText, setManualText] = useState('')
   const [useManual, setUseManual] = useState(false)
+  const [errorMessage, setErrorMessage] = useState('')
 
   const handleFileDrop = (e) => {
     e.preventDefault()
@@ -126,73 +82,76 @@ export default function Prescription() {
     setImagePreview(URL.createObjectURL(file))
   }
 
-  const simulateProcessing = () => {
+  const loadDemo = () => {
+    setOcrText(DEMO_OCR_TEXT)
+    setExtracted(DEMO_EXTRACTED)
+    setStep(4)
+    setMedications(DEMO_EXTRACTED.medications.map(m => m.name))
+    setPrescriptionData(DEMO_EXTRACTED)
+  }
+
+  const handleProcess = async () => {
+    setErrorMessage('')
     setStep(1)
     setProgress(0)
 
-    // Step 1: OCR (simulate)
-    const ocrInterval = setInterval(() => {
-      setProgress((p) => {
-        if (p >= 100) {
-          clearInterval(ocrInterval)
-          return 100
-        }
-        return p + 4
-      })
-    }, 60)
+    const tick = setInterval(() => setProgress(p => Math.min(p + 2, 90)), 80)
 
-    setTimeout(() => {
-      clearInterval(ocrInterval)
-      setProgress(100)
-      setOcrText(MOCK_OCR_TEXT)
-      setStep(2)
-      setProgress(0)
+    try {
+      let result
 
-      // Step 2: LLM extraction
-      const extractInterval = setInterval(() => {
-        setProgress((p) => {
-          if (p >= 100) {
-            clearInterval(extractInterval)
-            return 100
-          }
-          return p + 5
-        })
-      }, 50)
-
-      setTimeout(() => {
-        clearInterval(extractInterval)
+      if (useManual) {
+        // Text mode: skip vision, go straight to text extraction
+        if (!manualText.trim()) return
+        clearInterval(tick)
         setProgress(100)
-        setStep(3)
+        setStep(2)
         setProgress(0)
+        const tick2 = setInterval(() => setProgress(p => Math.min(p + 3, 90)), 60)
+        setOcrText(manualText)
+        result = await extractPrescriptionData(manualText)
+        clearInterval(tick2)
+      } else {
+        // Image mode: single combined vision call (OCR + extraction at once)
+        if (!image) return
+        const imageBase64 = await imageToBase64(image)
+        result = await scanAndExtractPrescription(imageBase64)
+        setOcrText(result._rawText || '[Vision model returned structured data directly]')
+        clearInterval(tick)
+      }
 
-        // Step 3: RxNorm validation
-        const valInterval = setInterval(() => {
-          setProgress((p) => {
-            if (p >= 100) {
-              clearInterval(valInterval)
-              return 100
-            }
-            return p + 8
-          })
-        }, 60)
+      setProgress(100)
+      setStep(3)
+      await new Promise(r => setTimeout(r, 600))
 
-        setTimeout(() => {
-          clearInterval(valInterval)
-          setProgress(100)
-          setExtracted(MOCK_EXTRACTED)
-          setStep(4)
+      // Attach confidence-based verification
+      result.medications = (result.medications || []).map(med => ({
+        ...med,
+        rxnorm_verified: (med.confidence ?? 0) >= 0.85,
+      }))
 
-          // Save to context
-          setMedications(MOCK_EXTRACTED.medications.map(m => m.name))
-          setPrescriptionData(MOCK_EXTRACTED)
-        }, 800)
-      }, 1200)
-    }, 1800)
+      setExtracted(result)
+      setStep(4)
+      setMedications(result.medications.map(m => m.name))
+      setPrescriptionData(result)
+    } catch (error) {
+      clearInterval(tick)
+      console.error('Processing failed (full error):', error)
+      const detail = error?.message || error?.toString() || 'Unknown error'
+      setErrorMessage(`Scan failed: ${detail}`)
+      setStep(5)
+    }
   }
 
   const handleManualSubmit = () => {
     if (!manualText.trim()) return
-    simulateProcessing()
+    handleProcess()
+  }
+
+  const resetAll = () => {
+    setStep(0); setExtracted(null); setOcrText('')
+    setImage(null); setImagePreview(null); setErrorMessage('')
+    setManualText('')
   }
 
   const stepLabels = [
@@ -309,11 +268,19 @@ export default function Prescription() {
           <button
             className="btn btn--primary btn--lg"
             style={{ marginTop: 24, alignSelf: 'center' }}
-            onClick={useManual ? handleManualSubmit : simulateProcessing}
+            onClick={useManual ? handleManualSubmit : handleProcess}
             disabled={!useManual && !imagePreview}
             id="process-btn"
           >
-            <ScanEye size={18} /> {useManual ? 'Process Text' : 'Start OCR Scan'}
+            <ScanEye size={18} /> {useManual ? 'Process Text' : 'Start AI Scan'}
+          </button>
+          <button
+            className="btn btn--ghost"
+            style={{ alignSelf: 'center' }}
+            onClick={loadDemo}
+            id="demo-btn"
+          >
+            <FlaskConical size={16} /> Load Demo Prescription
           </button>
         </div>
       )}
@@ -336,96 +303,149 @@ export default function Prescription() {
         </div>
       )}
 
-      {/* Step 4: Results */}
+      {/* Step 5: Error */}
+      {step === 5 && (
+        <div className="prescription__processing animate-scale-in">
+          <div className="prescription__processing-card glass-card" style={{ borderColor: 'var(--accent-coral, #ff6b6b)' }}>
+            <AlertCircle size={40} style={{ color: 'var(--accent-coral, #ff6b6b)', marginBottom: 12 }} />
+            <h3 style={{ marginBottom: 8 }}>Scan Failed</h3>
+            <p style={{ opacity: 0.7, marginBottom: 20, maxWidth: 400, textAlign: 'center' }}>{errorMessage}</p>
+            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', justifyContent: 'center' }}>
+              <button className="btn btn--primary" onClick={resetAll} id="retry-btn">
+                Try Again
+              </button>
+              <button className="btn btn--ghost" onClick={loadDemo} id="use-demo-btn">
+                <FlaskConical size={16} /> Use Demo Data
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {step === 4 && extracted && (
         <div className="prescription__results animate-fade-in-up">
-          {/* Two-column layout */}
-          <div className="prescription__results-grid">
-            {/* Left: OCR text */}
-            <div className="prescription__ocr-panel glass-card">
-              <h3><ScanEye size={18} /> Raw OCR Output</h3>
-              <pre className="prescription__ocr-text">{ocrText}</pre>
+          {extracted._isDemo && (
+            <div className="glass-card" style={{ padding: '12px 20px', marginBottom: 16, display: 'flex', alignItems: 'center', gap: 10, borderLeft: '3px solid var(--accent-amber, #f59e0b)' }}>
+              <FlaskConical size={16} style={{ color: 'var(--accent-amber, #f59e0b)', flexShrink: 0 }} />
+              <p style={{ fontSize: '0.85rem', opacity: 0.8, margin: 0 }}>
+                <strong>Demo Mode</strong> — This is sample data. Upload a real prescription to scan actual content.
+              </p>
             </div>
+          )}
 
-            {/* Right: Extracted data */}
-            <div className="prescription__extracted-panel">
-              {/* Patient info card */}
-              <div className="prescription__info-card glass-card">
+          {/* Raw OCR Output */}
+          <div className="prescription__ocr-panel glass-card" style={{ marginBottom: '24px' }}>
+            <h3 style={{ margin: 0, paddingBottom: '12px' }}>
+              <ScanEye size={18} /> Raw OCR Output
+            </h3>
+            <pre className="prescription__ocr-text" style={{ marginTop: 0 }}>{ocrText || 'No OCR text (text mode used).'}</pre>
+          </div>
+
+          {/* Extracted data */}
+          <div className="prescription__extracted-panel">
+            {/* Patient info card */}
+            <div className="prescription__info-card glass-card">
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
                 <div className="prescription__info-row">
                   <span className="prescription__info-label">Doctor</span>
-                  <span className="prescription__info-value">{extracted.doctor}</span>
+                  <span className="prescription__info-value">{extracted.doctor ?? <em style={{opacity:0.5}}>Not found</em>}</span>
                 </div>
                 <div className="prescription__info-row">
                   <span className="prescription__info-label">Patient</span>
-                  <span className="prescription__info-value">{extracted.patient.name}, Age {extracted.patient.age}</span>
-                </div>
-                <div className="prescription__info-row">
-                  <span className="prescription__info-label">Date</span>
-                  <span className="prescription__info-value">{extracted.date}</span>
-                </div>
-                <div className="prescription__info-row">
-                  <span className="prescription__info-label">Diagnosis</span>
-                  <span className="prescription__info-value" style={{ color: 'var(--accent-teal)' }}>
-                    {extracted.diagnosis}
+                  <span className="prescription__info-value">
+                    {extracted.patient?.name ?? 'Unknown'}
+                    {extracted.patient?.age ? `, Age ${extracted.patient.age}` : ''}
                   </span>
                 </div>
                 <div className="prescription__info-row">
-                  <span className="prescription__info-label">Advice</span>
-                  <span className="prescription__info-value">{extracted.advice}</span>
+                  <span className="prescription__info-label">Date</span>
+                  <span className="prescription__info-value">{extracted.date ?? <em style={{opacity:0.5}}>Not found</em>}</span>
                 </div>
-              </div>
-
-              {/* Medications */}
-              <h3 style={{ margin: '24px 0 12px', display: 'flex', alignItems: 'center', gap: 8 }}>
-                <Pill size={18} /> Extracted Medications ({extracted.medications.length})
-              </h3>
-              <div className="prescription__meds-list stagger-children">
-                {extracted.medications.map((med, i) => {
-                  const conf = getConfidenceLevel(med.confidence)
-                  return (
-                    <div key={i} className="prescription__med-card glass-card">
-                      <div className="prescription__med-header">
-                        <h4>{med.name}</h4>
-                        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                          {med.rxnorm_verified && (
-                            <span className="badge badge--green" title="RxNorm Verified">
-                              <CheckCircle2 size={10} /> Verified
-                            </span>
-                          )}
-                          <span className={`badge badge--${conf.color}`} title={`OCR Confidence: ${(med.confidence * 100).toFixed(0)}%`}>
-                            {conf.label} {(med.confidence * 100).toFixed(0)}%
-                          </span>
-                        </div>
-                      </div>
-                      <div className="prescription__med-details">
-                        <div className="prescription__med-detail">
-                          <Pill size={14} />
-                          <span>{med.form} · {med.dosage}</span>
-                        </div>
-                        <div className="prescription__med-detail">
-                          <Clock size={14} />
-                          <span>{med.frequency}</span>
-                        </div>
-                        <div className="prescription__med-detail">
-                          <Droplets size={14} />
-                          <span>Duration: {med.duration}</span>
-                        </div>
-                        <div className="prescription__med-detail">
-                          <Info size={14} />
-                          <span>{med.timing}</span>
-                        </div>
-                      </div>
-                      {med.rxcui && (
-                        <div className="prescription__rxcui">
-                          RxCUI: {med.rxcui}
-                        </div>
-                      )}
-                    </div>
-                  )
-                })}
+                {extracted.symptoms && (
+                  <div className="prescription__info-row" style={{ gridColumn: '1 / -1' }}>
+                    <span className="prescription__info-label">C/O Symptoms</span>
+                    <span className="prescription__info-value" style={{ color: 'var(--accent-amber, #f59e0b)' }}>{extracted.symptoms}</span>
+                  </div>
+                )}
+                <div className="prescription__info-row" style={{ gridColumn: '1 / -1' }}>
+                  <span className="prescription__info-label">Diagnosis</span>
+                  <span className="prescription__info-value" style={{ color: extracted.diagnosis ? 'var(--accent-teal)' : 'inherit', opacity: extracted.diagnosis ? 1 : 0.5 }}>
+                    {extracted.diagnosis ?? <em>No formal Dx found on prescription</em>}
+                  </span>
+                </div>
+                {extracted.advice && (
+                  <div className="prescription__info-row" style={{ gridColumn: '1 / -1' }}>
+                    <span className="prescription__info-label">Advice</span>
+                    <span className="prescription__info-value">{extracted.advice}</span>
+                  </div>
+                )}
               </div>
             </div>
-          </div>
+
+            {/* Medications */}
+            <h3 style={{ margin: '24px 0 12px', display: 'flex', alignItems: 'center', gap: 8 }}>
+              <Pill size={18} /> Extracted Medications ({extracted.medications?.length ?? 0})
+            </h3>
+            
+            {(!extracted.medications || extracted.medications.length === 0) && (
+              <div className="glass-card" style={{ padding: '24px', textAlign: 'center' }}>
+                <AlertCircle size={24} style={{ color: 'var(--accent-amber, #f59e0b)', marginBottom: 10 }} />
+                <p style={{ marginBottom: 16, opacity: 0.8 }}>
+                  No medications could be reliably extracted from this prescription.
+                </p>
+                <p style={{ opacity: 0.5, fontSize: '0.85rem', marginTop: 8 }}>
+                  Switch to text paste mode or verify the image clarity for better results.
+                </p>
+              </div>
+            )}
+
+            <div className="prescription__meds-list stagger-children">
+              {(extracted.medications ?? []).map((med, i) => {
+                const conf = getConfidenceLevel(med.confidence ?? 0)
+                return (
+                  <div key={i} className="prescription__med-card glass-card">
+                    <div className="prescription__med-header">
+                      <h4>{med.name}</h4>
+                      <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                        {med.rxnorm_verified ? (
+                          <span className="badge badge--green" title="High confidence extraction">
+                            <CheckCircle2 size={10} /> High Confidence
+                          </span>
+                        ) : (
+                          <span className="badge badge--amber" title="Low confidence — verify manually">
+                            <AlertCircle size={10} /> Verify Manually
+                          </span>
+                        )}
+                        <span className={`badge badge--${conf.color}`} title={`OCR Confidence: ${((med.confidence ?? 0) * 100).toFixed(0)}%`}>
+                          {conf.label} {((med.confidence ?? 0) * 100).toFixed(0)}%
+                        </span>
+                      </div>
+                    </div>
+                    <div className="prescription__med-details">
+                      <div className="prescription__med-detail">
+                        <Pill size={14} />
+                        <span>{med.form ?? '—'} · {med.dosage ?? '—'}</span>
+                      </div>
+                      <div className="prescription__med-detail">
+                        <Clock size={14} />
+                        <span>{med.frequency ?? 'Frequency not found'}</span>
+                      </div>
+                      <div className="prescription__med-detail">
+                        <Droplets size={14} />
+                        <span>Duration: {med.duration ?? 'Not specified'}</span>
+                      </div>
+                      <div className="prescription__med-detail">
+                        <Info size={14} />
+                        <span>{med.timing ?? 'Timing not specified'}</span>
+                      </div>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+
+
+            
+          </div> {/* End extracted-panel */}
 
           {/* Action buttons */}
           <div className="prescription__actions">
@@ -435,7 +455,7 @@ export default function Prescription() {
             <button className="btn btn--secondary" onClick={() => navigate('/nutrition')} id="goto-nutrition-btn">
               Get Nutri-Plan <ArrowRight size={16} />
             </button>
-            <button className="btn btn--ghost" onClick={() => { setStep(0); setExtracted(null); setOcrText(''); setImage(null); setImagePreview(null) }} id="reset-btn">
+            <button className="btn btn--ghost" onClick={resetAll} id="reset-btn">
               Scan Another
             </button>
           </div>

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useMed } from '../context/MedContext'
+import { generateNutritionPlan } from '../services/aiService'
 import {
   Salad,
   Loader2,
@@ -156,16 +157,24 @@ const mealLabels = {
 }
 
 export default function NutriPlan() {
-  const { medications } = useMed()
+  const { medications, patientInfo } = useMed()
   const [result, setResult] = useState(null)
   const [loading, setLoading] = useState(false)
+  const [errorMsg, setErrorMsg] = useState('')
 
-  const generate = () => {
+  const generate = async () => {
     setLoading(true)
-    setTimeout(() => {
-      setResult(MOCK_NUTRITION)
+    try {
+      const medList = medications.length > 0 ? medications : ['Amoxicillin', 'Omeprazole', 'Cetirizine']
+      const nutritionPlan = await generateNutritionPlan(medList, patientInfo)
+      setResult(nutritionPlan)
+    } catch (error) {
+      console.error('Nutrition plan generation failed:', error)
+      const errDump = error && typeof error === 'object' ? JSON.stringify(error, Object.getOwnPropertyNames(error)) : String(error)
+      setErrorMsg(`[DEBUG API DUMP] ${errDump}`)
+    } finally {
       setLoading(false)
-    }, 2000)
+    }
   }
 
   return (
@@ -198,6 +207,11 @@ export default function NutriPlan() {
             <button className="btn btn--primary btn--lg" onClick={generate} disabled={loading} id="generate-plan-btn">
               {loading ? <><Loader2 size={18} className="prescription__spinner" /> Generating...</> : <><Sparkles size={18} /> Generate Nutri-Plan</>}
             </button>
+            {errorMsg && (
+              <div style={{ marginTop: 16, padding: 12, backgroundColor: 'rgba(255, 107, 107, 0.1)', color: 'var(--accent-coral)', borderRadius: 8, fontSize: '0.85rem' }}>
+                <strong>Error:</strong> {errorMsg}
+              </div>
+            )}
           </div>
         </div>
       ) : (

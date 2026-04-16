@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useMed } from '../context/MedContext'
+import { performDifferentialTriage } from '../services/aiService'
 import {
   Stethoscope,
   AlertTriangle,
@@ -73,14 +74,15 @@ function getRiskLabel(level) {
 }
 
 export default function Triage() {
-  const { setConditions, setTriageData } = useMed()
+  const { setConditions, setTriageData, patientInfo, setPatientInfo } = useMed()
   const [selectedSymptoms, setSelectedSymptoms] = useState([])
   const [customSymptom, setCustomSymptom] = useState('')
   const [additionalInfo, setAdditionalInfo] = useState('')
-  const [age, setAge] = useState('')
-  const [gender, setGender] = useState('')
+  const [age, setAge] = useState(patientInfo.age || '')
+  const [gender, setGender] = useState(patientInfo.gender || '')
   const [result, setResult] = useState(null)
   const [loading, setLoading] = useState(false)
+  const [errorMsg, setErrorMsg] = useState('')
   const [showAllSymptoms, setShowAllSymptoms] = useState(false)
 
   const toggleSymptom = (s) => {
@@ -97,15 +99,28 @@ export default function Triage() {
     }
   }
 
-  const handleAnalyze = () => {
+  const handleAnalyze = async () => {
     if (selectedSymptoms.length === 0) return
     setLoading(true)
-    setTimeout(() => {
-      setResult(MOCK_TRIAGE)
-      setConditions(MOCK_TRIAGE.differentials.map(d => d.condition))
-      setTriageData(MOCK_TRIAGE)
+    setErrorMsg('')
+    try {
+      const patientData = { age, gender }
+      setPatientInfo(patientData)
+      const triageResult = await performDifferentialTriage(
+        selectedSymptoms,
+        patientData,
+        additionalInfo
+      )
+      setResult(triageResult)
+      setConditions(triageResult.differentials.map(d => d.condition))
+      setTriageData(triageResult)
+    } catch (error) {
+      console.error('Triage analysis failed:', error)
+      const errDump = error && typeof error === 'object' ? JSON.stringify(error, Object.getOwnPropertyNames(error)) : String(error)
+      setErrorMsg(`[DEBUG API DUMP] ${errDump}`)
+    } finally {
       setLoading(false)
-    }, 2000)
+    }
   }
 
   const displayedSymptoms = showAllSymptoms ? COMMON_SYMPTOMS : COMMON_SYMPTOMS.slice(0, 12)
@@ -242,6 +257,12 @@ export default function Triage() {
               </>
             )}
           </button>
+
+          {errorMsg && (
+            <div style={{ marginTop: 16, padding: 12, backgroundColor: 'rgba(255, 107, 107, 0.1)', color: 'var(--accent-coral)', borderRadius: 8, fontSize: '0.85rem' }}>
+              <strong>Error:</strong> {errorMsg}
+            </div>
+          )}
         </div>
       ) : (
         <div className="triage__results animate-fade-in-up">

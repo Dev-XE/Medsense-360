@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useMed } from '../context/MedContext'
+import { generateRecoveryTimeline } from '../services/aiService'
 import {
   TrendingUp,
   Loader2,
@@ -123,14 +124,25 @@ export default function Recovery() {
   const { prescriptionData, triageData } = useMed()
   const [result, setResult] = useState(null)
   const [loading, setLoading] = useState(false)
+  const [errorMsg, setErrorMsg] = useState('')
   const [checkedDays, setCheckedDays] = useState(new Set())
 
-  const generate = () => {
+  const generate = async () => {
     setLoading(true)
-    setTimeout(() => {
-      setResult(MOCK_RECOVERY)
+    try {
+      const diagnosis = prescriptionData?.diagnosis || triageData?.differentials?.[0]?.condition || 'Acute Upper Respiratory Tract Infection'
+      const medList = medications.length > 0 ? medications : ['Amoxicillin', 'Omeprazole', 'Cetirizine']
+      const duration = prescriptionData?.medications?.[0]?.duration || '7-10 days'
+      
+      const timeline = await generateRecoveryTimeline(diagnosis, medList, duration)
+      setResult(timeline)
+    } catch (error) {
+      console.error('Recovery timeline generation failed:', error)
+      const errDump = error && typeof error === 'object' ? JSON.stringify(error, Object.getOwnPropertyNames(error)) : String(error)
+      setErrorMsg(`[DEBUG API DUMP] ${errDump}`)
+    } finally {
       setLoading(false)
-    }, 2000)
+    }
   }
 
   const toggleDay = (day) => {
@@ -177,6 +189,11 @@ export default function Recovery() {
             <button className="btn btn--primary btn--lg" onClick={generate} disabled={loading} id="generate-timeline-btn">
               {loading ? <><Loader2 size={18} className="prescription__spinner" /> Projecting...</> : <><Sparkles size={18} /> Project Recovery</>}
             </button>
+            {errorMsg && (
+              <div style={{ marginTop: 16, padding: 12, backgroundColor: 'rgba(255, 107, 107, 0.1)', color: 'var(--accent-coral)', borderRadius: 8, fontSize: '0.85rem' }}>
+                <strong>Error:</strong> {errorMsg}
+              </div>
+            )}
           </div>
         </div>
       ) : (

@@ -246,12 +246,12 @@
 
 .prescription__results-grid {
   display: grid;
-  grid-template-columns: 1fr 1.4fr;
+  grid-template-columns: minmax(300px, 1.2fr) 2fr;
   gap: var(--space-xl);
   align-items: start;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1000px) {
   .prescription__results-grid {
     grid-template-columns: 1fr;
   }
@@ -276,14 +276,18 @@
 
 .prescription__ocr-text {
   font-family: 'Courier New', monospace;
-  font-size: var(--font-sm);
+  font-size: 0.8rem;
   line-height: 1.8;
   color: var(--text-secondary);
   white-space: pre-wrap;
-  word-break: break-word;
-  background: rgba(0, 0, 0, 0.2);
+  overflow-wrap: break-word;
+  word-break: normal;
+  background: rgba(0, 0, 0, 0.25);
   padding: var(--space-md);
   border-radius: var(--radius-sm);
+  max-height: 70vh;
+  overflow-y: auto;
+  overflow-x: hidden;
 }
 
 /* Info card */
@@ -297,19 +301,22 @@
 .prescription__info-row {
   display: flex;
   gap: var(--space-md);
+  align-items: flex-start;
 }
 
 .prescription__info-label {
   font-size: var(--font-sm);
   color: var(--text-muted);
-  min-width: 80px;
+  min-width: 90px;
   flex-shrink: 0;
   font-weight: 500;
+  padding-top: 2px;
 }
 
 .prescription__info-value {
-  font-size: var(--font-base);
+  font-size: var(--font-sm);
   font-weight: 500;
+  line-height: 1.5;
 }
 
 /* Medications */

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useMed } from '../context/MedContext'
+import { checkDrugInteractions } from '../services/aiService'
 import {
   ShieldAlert,
   Plus,
@@ -82,6 +83,7 @@ export default function Interactions() {
   const [newMed, setNewMed] = useState('')
   const [results, setResults] = useState(null)
   const [loading, setLoading] = useState(false)
+  const [errorMsg, setErrorMsg] = useState('')
   const [filter, setFilter] = useState('all')
 
   const addMed = () => {
@@ -96,13 +98,19 @@ export default function Interactions() {
     setMedList((prev) => prev.filter((m) => m !== med))
   }
 
-  const runCheck = () => {
+  const runCheck = async () => {
     if (medList.length < 2) return
     setLoading(true)
-    setTimeout(() => {
-      setResults(MOCK_INTERACTIONS)
+    try {
+      const interactions = await checkDrugInteractions(medList)
+      setResults(interactions)
+    } catch (error) {
+      console.error('Interaction check failed:', error)
+      const errDump = error && typeof error === 'object' ? JSON.stringify(error, Object.getOwnPropertyNames(error)) : String(error)
+      setErrorMsg(`[DEBUG API DUMP] ${errDump}`)
+    } finally {
       setLoading(false)
-    }, 2000)
+    }
   }
 
   const filteredResults = results?.filter((r) => {
@@ -161,6 +169,12 @@ export default function Interactions() {
         >
           {loading ? <><Loader2 size={18} className="prescription__spinner" /> Checking...</> : <><Search size={18} /> Run Interaction Check</>}
         </button>
+
+        {errorMsg && (
+          <div style={{ marginTop: 16, padding: 12, backgroundColor: 'rgba(255, 107, 107, 0.1)', color: 'var(--accent-coral)', borderRadius: 8, fontSize: '0.85rem' }}>
+            <strong>Error:</strong> {errorMsg}
+          </div>
+        )}
       </div>
 
       {/* Results */}

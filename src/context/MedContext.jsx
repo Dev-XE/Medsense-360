@@ -8,6 +8,7 @@ export function MedProvider({ children }) {
   const [interactionData, setInteractionData] = useState(null)
   const [medications, setMedications] = useState([])
   const [conditions, setConditions] = useState([])
+  const [patientInfo, setPatientInfo] = useState({ age: '', gender: '' })
 
   const value = {
     prescriptionData,
@@ -20,6 +21,8 @@ export function MedProvider({ children }) {
     setMedications,
     conditions,
     setConditions,
+    patientInfo,
+    setPatientInfo,
   }
 
   return <MedContext.Provider value={value}>{children}</MedContext.Provider>
